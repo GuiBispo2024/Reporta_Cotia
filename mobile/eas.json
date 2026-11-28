@@ -1,0 +1,13 @@
+{
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "build": {
+    "staging": { "environment": "preview", "distribution": "internal", "channel": "staging", "env": { "APP_VARIANT": "staging" }, "android": { "buildType": "apk" }, "ios": { "distribution": "internal" } },
+    "preview": { "environment": "preview", "distribution": "internal", "channel": "preview", "env": { "APP_VARIANT": "preview" }, "android": { "buildType": "apk" }, "ios": { "distribution": "internal" } },
+    "production": { "environment": "production", "channel": "production", "autoIncrement": true, "env": { "APP_VARIANT": "production", "EXPO_PUBLIC_API_URL": "https://reporta-cotia.onrender.com" }, "android": { "buildType": "app-bundle" }, "ios": { "distribution": "store" } }
+  },
+  "submit": {
+    "production": {
+      "android": { "track": "internal" }
+    }
+  }
+}

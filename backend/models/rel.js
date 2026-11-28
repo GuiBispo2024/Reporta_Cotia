@@ -13,6 +13,7 @@ const UserRole = require('./Reporta_Cotia_Tables/UserRole')
 const RolePermission = require('./Reporta_Cotia_Tables/RolePermission')
 const UserRoleHistory = require('./Reporta_Cotia_Tables/UserRoleHistory')
 const BoardExportHistory = require('./Reporta_Cotia_Tables/BoardExportHistory')
+const PushSubscription = require('./Reporta_Cotia_Tables/PushSubscription')
 const analytics = require('./Analytics')
 
 //User <-> Denuncia
@@ -54,6 +55,8 @@ User.hasMany(PasswordResetToken, { foreignKey: 'userId', onDelete: 'CASCADE' })
 PasswordResetToken.belongsTo(User, { foreignKey: 'userId' })
 User.hasMany(PasswordResetHistorico, { foreignKey: 'userId', onDelete: 'SET NULL' })
 PasswordResetHistorico.belongsTo(User, { foreignKey: 'userId' })
+User.hasMany(PushSubscription, { foreignKey: 'userId', onDelete: 'CASCADE' })
+PushSubscription.belongsTo(User, { foreignKey: 'userId' })
 
 // Like <-> User
 User.hasMany(Like,{ 
@@ -122,5 +125,5 @@ Permission.belongsToMany(Role, {
 module.exports = {
     sequelize, User, Denuncia, Comment, Like, Share,
     DenunciaHistorico, PasswordResetToken, PasswordResetHistorico,
-    Role, Permission, UserRole, RolePermission, UserRoleHistory, BoardExportHistory, ...analytics
+    Role, Permission, UserRole, RolePermission, UserRoleHistory, BoardExportHistory, PushSubscription, ...analytics
 }

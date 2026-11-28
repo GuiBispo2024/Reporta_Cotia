@@ -6,6 +6,7 @@ const { validateDenuncia } = require('../utils/validateDenuncia');
 const { deleteImage } = require('../utils/upload');
 const { PERMISSIONS } = require('../constants/accessControl');
 const { hasPermission } = require('../utils/authorization');
+const PushNotificationService = require('./PushNotificationService');
 
 function removeCensorshipSource(report) {
   const visible = report?.get ? report.get({ plain: true }) : { ...report };
@@ -61,7 +62,13 @@ class DenunciaService {
   }
 
   static async moderar(id, status, motivoRejeicao = null, moderatorId = null, transaction = null) {
-    if (!transaction) return sequelize.transaction(tx => this.moderar(id, status, motivoRejeicao, moderatorId, tx));
+    if (!transaction) {
+      const result = await sequelize.transaction(tx => this.moderar(id, status, motivoRejeicao, moderatorId, tx));
+      if (result.statusChanged) {
+        result.pushNotification = await PushNotificationService.notifyReportUpdate(result.denuncia, status);
+      }
+      return result;
+    }
     if (!['pendente', 'aprovada', 'rejeitada'].includes(status)) {
       throw new AppError('Status de moderação inválido.', 400, 'VALIDATION_ERROR');
     }
@@ -78,7 +85,7 @@ class DenunciaService {
     }
     const motivo = status === 'rejeitada' ? motivoRejeicao.trim().slice(0, 1000) : null;
     if (denuncia.status === status && (denuncia.motivoRejeicao || null) === motivo) {
-      return { message: 'Nenhuma alteração para salvar.', denuncia, changed: false };
+      return { message: 'Nenhuma alteração para salvar.', denuncia, changed: false, statusChanged: false };
     }
     const statusAnterior = denuncia.status;
     if (status !== 'aprovada' && denuncia.resolucaoStatus === 'em_andamento') {
@@ -95,7 +102,12 @@ class DenunciaService {
     if (moderatorId) await DenunciaHistorico.create({ tipo: 'moderacao', statusAnterior, statusNovo: status, motivo, denunciaId: id, userId: moderatorId }, { transaction });
     denuncia.status = status;
     denuncia.motivoRejeicao = motivo;
-    return { message: status === 'rejeitada' ? 'Denúncia rejeitada. O autor poderá consultar o motivo e corrigir o registro.' : `Denúncia marcada como ${status}.`, denuncia };
+    return {
+      message: status === 'rejeitada' ? 'Denúncia rejeitada. O autor poderá consultar o motivo e corrigir o registro.' : `Denúncia marcada como ${status}.`,
+      denuncia,
+      changed: true,
+      statusChanged: statusAnterior !== status
+    };
   }
 
   static async revisarCensura(id, field, manterCensura) {
@@ -114,7 +126,18 @@ class DenunciaService {
   }
 
   static async atualizarResolucao(id, resolucaoStatus, details = {}, moderatorId = null, transaction = null) {
-    if (!transaction) return sequelize.transaction(tx => this.atualizarResolucao(id, resolucaoStatus, details, moderatorId, tx));
+    if (!transaction) {
+      let updatedReport = null;
+      const result = await sequelize.transaction(async tx => {
+        const update = await this.atualizarResolucao(id, resolucaoStatus, details, moderatorId, tx);
+        if (update.changed) updatedReport = await DenunciaRepository.findById(id, tx);
+        return update;
+      });
+      if (updatedReport) {
+        result.pushNotification = await PushNotificationService.notifyReportUpdate(updatedReport, result.resolucaoStatus);
+      }
+      return result;
+    }
     if (!['aberta', 'em_andamento', 'resolvida'].includes(resolucaoStatus)) {
       throw new AppError('Status de resolução inválido.', 400, 'VALIDATION_ERROR');
     }

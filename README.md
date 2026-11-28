@@ -39,6 +39,13 @@ Plataforma web colaborativa para registrar, acompanhar e dar visibilidade a prob
 - Leaflet e OpenStreetMap/Nominatim
 - CSS responsivo
 
+### Aplicativo mobile
+
+- React Native com Expo SDK 58 e Expo Router
+- Axios, Expo SecureStore e AsyncStorage
+- Expo Notifications e EAS Build
+- Gráficos nativos responsivos para os indicadores públicos
+
 ### Backend
 
 - Node.js e Express
@@ -70,6 +77,15 @@ Reporta_Cotia/
 │       ├── pages/
 │       ├── routes/
 │       └── services/
+├── mobile/
+│   ├── app/
+│   ├── assets/
+│   └── src/
+│       ├── auth/
+│       ├── components/
+│       ├── services/
+│       └── types/
+├── BUILD_DEPLOY.md
 └── README.md
 ```
 
@@ -94,7 +110,13 @@ npm install
 
 cd ../frontend
 npm install
+
+cd ../mobile
+npm install
+npx expo install --fix
 ```
+
+O app mobile usa os endpoints autenticados existentes para os indicadores públicos. Para perfis EAS de homologação/produção, credenciais de push e submissão às lojas, consulte [BUILD_DEPLOY.md](./BUILD_DEPLOY.md).
 
 ## Configuração
 

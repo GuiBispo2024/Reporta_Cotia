@@ -8,6 +8,7 @@ const PasswordResetService = require('../services/PasswordResetService')
 const requirePermission = require('../middlewares/requirePermission')
 const { PERMISSIONS } = require('../constants/accessControl')
 const { hasPermission } = require('../utils/authorization')
+const PushNotificationService = require('../services/PushNotificationService')
 
 /**
  * @swagger
@@ -223,6 +224,113 @@ router.get('/me', auth, async (req, res) => {
     res.status(200).json(await UserService.getMe(req.user.id))
   } catch (error) {
     res.status(404).json({ message: error.message })
+  }
+})
+
+/**
+ * @swagger
+ * /users/push-subscriptions:
+ *   put:
+ *     summary: Registra o dispositivo para notificações push
+ *     description: Associa o Expo Push Token à conta autenticada. Registrar um token já existente transfere sua associação para a sessão atual.
+ *     tags: [Usuários]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [token, platform, preferences]
+ *             properties:
+ *               token: { type: string, example: "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]" }
+ *               platform: { type: string, enum: [android, ios] }
+ *               preferences:
+ *                 type: object
+ *                 required: [reportUpdates, communityUpdates, announcements]
+ *                 properties:
+ *                   reportUpdates: { type: boolean }
+ *                   communityUpdates: { type: boolean }
+ *                   announcements: { type: boolean }
+ *     responses:
+ *       200: { description: Dispositivo registrado }
+ *       400: { description: Token, plataforma ou preferências inválidas }
+ *       401: { description: Sessão ausente ou inválida }
+ */
+router.put('/push-subscriptions', auth, async (req, res, next) => {
+  try {
+    res.status(200).json(await PushNotificationService.register(req.user.id, req.body))
+  } catch (error) {
+    next(error)
+  }
+})
+
+/**
+ * @swagger
+ * /users/push-subscriptions/preferences:
+ *   patch:
+ *     summary: Atualiza as preferências push de um dispositivo registrado
+ *     tags: [Usuários]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [token, preferences]
+ *             properties:
+ *               token: { type: string }
+ *               preferences:
+ *                 type: object
+ *                 required: [reportUpdates, communityUpdates, announcements]
+ *                 properties:
+ *                   reportUpdates: { type: boolean }
+ *                   communityUpdates: { type: boolean }
+ *                   announcements: { type: boolean }
+ *     responses:
+ *       200: { description: Preferências atualizadas }
+ *       400: { description: Token ou preferências inválidas }
+ *       401: { description: Sessão ausente ou inválida }
+ *       404: { description: Dispositivo não registrado para esta conta }
+ */
+router.patch('/push-subscriptions/preferences', auth, async (req, res, next) => {
+  try {
+    res.status(200).json(await PushNotificationService.updatePreferences(req.user.id, req.body))
+  } catch (error) {
+    next(error)
+  }
+})
+
+/**
+ * @swagger
+ * /users/push-subscriptions:
+ *   delete:
+ *     summary: Remove a inscrição push deste dispositivo
+ *     tags: [Usuários]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [token]
+ *             properties:
+ *               token: { type: string }
+ *     responses:
+ *       200: { description: Inscrição removida ou já inexistente }
+ *       400: { description: Token inválido }
+ *       401: { description: Sessão ausente ou inválida }
+ */
+router.delete('/push-subscriptions', auth, async (req, res, next) => {
+  try {
+    res.status(200).json(await PushNotificationService.remove(req.user.id, req.body))
+  } catch (error) {
+    next(error)
   }
 })
 

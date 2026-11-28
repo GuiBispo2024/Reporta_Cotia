@@ -1,0 +1,13 @@
+node_modules/
+.expo/
+dist/
+web-build/
+android/
+ios/
+.env
+.env.*
+!.env.example
+google-services.json
+GoogleService-Info.plist
+npm-debug.log*
+yarn-debug.log*
