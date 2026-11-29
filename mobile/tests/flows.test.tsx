@@ -31,6 +31,16 @@ beforeEach(() => {
   jest.mocked(useAuth).mockReturnValue({ client: {} as ReturnType<typeof useAuth>['client'], user: { id: 1, username: 'Ana', email: 'ana@example.org', permissions: ['denuncia.create'] }, restoring: false, notice: '', signIn, signOut: jest.fn(), updateAccount: jest.fn(), reloadProfile: jest.fn() });
 });
 afterEach(() => jest.restoreAllMocks());
+
+test('formulário mantém seções e categoria acessível ao selecionar uma opção', () => {
+  render(<CreateReportScreen {...createProps} />);
+  for (const name of ['Informações da ocorrência', 'Localização e endereço', 'Fotografias', 'Confirmação e envio']) {
+    expect(screen.getByRole('header', { name })).toBeTruthy();
+  }
+  const option = screen.getByRole('radio', { name: 'Categoria: Outros' });
+  fireEvent.press(option);
+  expect(screen.getByRole('radio', { name: 'Categoria: Outros' }).props.accessibilityState.selected).toBe(true);
+});
 test('login mantém os campos após falha e permite tentar novamente', async () => {
   signIn.mockRejectedValueOnce(new ApiError('Senha incorreta.', 'HTTP_401', 401)).mockResolvedValueOnce(undefined);
   render(<AccountScreen {...accountProps('Login')} />);

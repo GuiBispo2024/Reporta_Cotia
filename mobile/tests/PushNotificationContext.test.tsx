@@ -40,6 +40,17 @@ test('inicialização não pede permissão; ativação explícita cria canal ant
   expect(api.registerPushDevice).toHaveBeenCalledWith(undefined, expect.objectContaining({ consent: true, expoPushToken: 'ExpoPushToken[abc123456789]' }), 1);
   expect(result.current.enabled).toBe(true);
 });
+
+test('falha de configuração Firebase orienta atualizar o aplicativo sem atribuir erro à conexão', async () => {
+  const { result } = renderHook(usePushNotifications, { wrapper });
+  await waitFor(() => expect(api.getPushPreferences).toHaveBeenCalled());
+  jest.mocked(native.getExpoPushTokenAsync).mockRejectedValue(new Error('Default FirebaseApp is not initialized'));
+  await act(() => result.current.enable());
+  expect(result.current.enabled).toBe(false);
+  expect(result.current.message).toContain('configuração do serviço');
+  expect(result.current.message).not.toContain('conexão');
+  expect(api.registerPushDevice).not.toHaveBeenCalled();
+});
 test('permissão negada e rede indisponível têm mensagem sem falso sucesso', async () => {
   const { result } = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(api.getPushPreferences).toHaveBeenCalled());
   jest.mocked(native.requestPermissionsAsync).mockResolvedValue({ granted: false } as any);

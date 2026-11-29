@@ -133,6 +133,12 @@ Nomes, schemes e identificadores Android/iOS têm sufixos em development/staging
 
 ## Builds Android e iOS
 
+### Notificações no Android
+
+O development build sozinho não habilita a entrega de push. Cadastre no Firebase o identificador do ambiente (`br.com.reportacotia.app.development` para development) e obtenha seu `google-services.json`. A configuração aceita a variável `GOOGLE_SERVICES_JSON` com o caminho desse arquivo: no EAS, use uma variável do tipo File no ambiente do perfil; em builds locais, defina o caminho no processo. Configure também a credencial FCM V1 do mesmo projeto Firebase no Expo por `npx eas-cli credentials`. A chave privada da conta de serviço fica nas credenciais Expo, nunca no código do app. Consulte o [guia FCM oficial](https://docs.expo.dev/push-notifications/fcm-credentials/).
+
+Após configurar o arquivo nativo, gere e instale um novo APK. Na API, aplique as migrations de notificações e configure `PUSH_DELIVERY_ENABLED=true` no ambiente do worker. Execute `npm run notifications:worker` dentro de `backend` em um processo separado da API. O servidor HTTP não inicia esse worker. O worker envia notificações reais pendentes; ative-o somente no ambiente de teste desejado. A entrega deve ser validada com uma atualização de moderação/atendimento de uma denúncia da conta com notificações ativadas. A confirmação de ativação no app informa o registro do aparelho, não comprova a entrega por FCM.
+
 Os diretórios `android/` e `ios/` são gerados por Expo Prebuild (Continuous Native Generation) e não são fonte versionada. Edite `app.config.js` e plugins, não os arquivos gerados. A geração Android foi executada nesta entrega; o diretório está ignorado pelo Git.
 
 Android local exige Android Studio, Android SDK/Build Tools e JDK da versão requerida pelo Expo SDK 57 e emulador/aparelho com ADB. iOS local exige macOS, Xcode e CocoaPods.

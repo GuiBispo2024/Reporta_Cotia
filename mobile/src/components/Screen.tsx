@@ -17,5 +17,5 @@ export function Screen({ children }: PropsWithChildren) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.background },
-  content: { flexGrow: 1, padding: 18, paddingBottom: 32, gap: 18, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  content: { flexGrow: 1, padding: theme.spacing.md, paddingBottom: theme.spacing.xl, gap: theme.spacing.md, width: '100%', maxWidth: theme.dimensions.contentMaxWidth, alignSelf: 'center' },
 });

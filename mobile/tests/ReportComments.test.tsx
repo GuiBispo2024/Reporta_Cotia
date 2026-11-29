@@ -15,6 +15,7 @@ const own = { ...entry, id: 2, userId: 1, comentario: 'Meu comentário' };
 const pageWith = (comments: ReportComment[] = [own]) => ({ comments, totalComments: comments.length, page: 1, totalPages: 1 });
 async function editOwn() {
   await screen.findByText('Meu comentário');
+  fireEvent.press(screen.getByRole('button', { name: 'Opções do comentário #2' }));
   fireEvent.press(screen.getByRole('button', { name: 'Editar comentário #2' }));
   fireEvent.changeText(screen.getByLabelText('Editar comentário'), 'Texto atualizado');
 }
@@ -24,6 +25,7 @@ test('somente autor pode editar, inclusive respostas; PUT confirmado atualiza li
     .mockResolvedValue(pageWith([{ ...entry, replies: [{ ...own, comentario: 'Texto atualizado' }] }]));
   jest.mocked(updateComment).mockResolvedValue(undefined);
   render(<ReportComments reportId={9} />);
+  fireEvent.press(await screen.findByRole('button', { name: 'Ver respostas de Ana' }));
   await editOwn();
   expect(screen.queryByRole('button', { name: 'Editar comentário #1' })).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: 'Salvar alteração' }));
@@ -112,11 +114,15 @@ test('carrega automaticamente e atualiza lista depois de publicar resposta', asy
   render(<ReportComments reportId={9} />);
   await screen.findByText('Comentário existente');
   fireEvent.press(screen.getByRole('button', { name: 'Responder a Ana' }));
+  expect(screen.getAllByLabelText('Seu comentário')).toHaveLength(1);
+  expect(screen.getByLabelText('Seu comentário').props.autoFocus).toBe(true);
+  expect(screen.queryByText('Página de comentários 1 de 1')).toBeNull();
   fireEvent.changeText(screen.getByLabelText('Seu comentário'), 'Minha resposta');
   fireEvent.press(screen.getByRole('button', { name: 'Publicar comentário' }));
   await waitFor(() => expect(getComments).toHaveBeenCalledTimes(2));
   expect(postComment).toHaveBeenCalledWith(expect.anything(), 9, 'Minha resposta', 1);
   expect(screen.getByLabelText('Seu comentário').props.value).toBe('');
+  expect(screen.getByRole('button', { name: 'Publicar comentário' }).props.accessibilityState.disabled).toBe(true);
 });
 test('falha de publicação mantém texto e orienta conferir a lista antes de repetir', async () => {
   jest.mocked(getComments).mockResolvedValue({ comments: [], totalComments: 0, page: 1, totalPages: 0 });
@@ -126,4 +132,37 @@ test('falha de publicação mantém texto e orienta conferir a lista antes de re
   fireEvent.press(screen.getByRole('button', { name: 'Publicar comentário' }));
   await screen.findByText(/Atualize a lista antes de reenviar/);
   expect(screen.getByLabelText('Seu comentário').props.value).toBe('Meu comentário');
+});
+
+test('respostas começam recolhidas e podem ser exibidas e ocultadas sem perder a edição', async () => {
+  jest.mocked(getComments).mockResolvedValue(pageWith([{ ...entry, replies: [own] }]));
+  render(<ReportComments reportId={9} />);
+  const expand = await screen.findByRole('button', { name: 'Ver respostas de Ana' });
+  expect(expand.props.accessibilityState.expanded).toBe(false);
+  expect(screen.queryByText('Meu comentário')).toBeNull();
+  fireEvent.press(expand);
+  await editOwn();
+  fireEvent.press(screen.getByRole('button', { name: 'Ocultar respostas de Ana' }));
+  expect(screen.queryByText('Meu comentário')).toBeNull();
+  expect(screen.getByLabelText('Editar comentário').props.value).toBe('Texto atualizado');
+  fireEvent.press(screen.getByRole('button', { name: 'Ver respostas de Ana' }));
+  expect(screen.getAllByLabelText('Editar comentário')).toHaveLength(1);
+  expect(screen.getByLabelText('Editar comentário').props.value).toBe('Texto atualizado');
+});
+
+test('campo compacto preserva quebras de linha e bloqueia envio vazio ou repetido', async () => {
+  jest.mocked(getComments).mockResolvedValue(pageWith([]));
+  let resolve!: () => void;
+  jest.mocked(postComment).mockImplementation(() => new Promise(done => { resolve = done; }));
+  render(<ReportComments reportId={9} />);
+  await screen.findByText('Ainda não há comentários.');
+  fireEvent.press(screen.getByRole('button', { name: 'Publicar comentário' }));
+  expect(postComment).not.toHaveBeenCalled();
+  fireEvent.changeText(screen.getByLabelText('Seu comentário'), 'Uma ideia\npara o bairro');
+  fireEvent.press(screen.getByRole('button', { name: 'Publicar comentário' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Publicar comentário' }));
+  expect(postComment).toHaveBeenCalledTimes(1);
+  expect(postComment).toHaveBeenCalledWith(expect.anything(), 9, 'Uma ideia\npara o bairro', undefined);
+  await act(async () => resolve());
+  expect(screen.getByLabelText('Seu comentário').props.value).toBe('');
 });

@@ -38,6 +38,8 @@ test('visitante vê indicadores e pontos agrupados, seleciona região e abre det
 });
 test('filtros consultam servidor somente ao aplicar e movimento do mapa não recarrega', async () => {
   render(<CommunityScreen navigation={navigation} />); await screen.findByLabelText('Denúncias públicas: 3');
+  expect(screen.queryByRole('radio', { name: 'Categoria: Iluminação pública' })).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'Filtrar ocorrências' }));
   fireEvent.press(screen.getByRole('radio', { name: 'Categoria: Iluminação pública' }));
   fireEvent.press(screen.getByRole('radio', { name: 'Situação: Resolvida' }));
   expect(getCommunity).toHaveBeenCalledTimes(1);

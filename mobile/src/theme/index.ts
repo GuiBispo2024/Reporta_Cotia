@@ -6,9 +6,10 @@ export const theme = {
     background: '#f4f7f5', surface: '#ffffff', text: '#183028',
     muted: '#52685d', border: '#dbe5df', danger: '#a12727', onPrimary: '#ffffff',
     tint: '#edf7f1', tintBorder: '#c9e4d5', onDarkMuted: '#d6e9df', warning: '#815c08', warningTint: '#fff4d9',
-    info: '#23628d', infoTint: '#eaf3fb', dangerTint: '#fff1f2',
+    dangerBorder: '#efc2c7', disabled: '#eef1ef', info: '#23628d', infoTint: '#eaf3fb', dangerTint: '#fff1f2',
   },
-  spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
+  spacing: { xs: 4, sm: 8, compact: 12, md: 16, section: 20, lg: 24, xl: 32 },
+  dimensions: { touchTarget: 48, icon: 20, contentMaxWidth: 720 },
   radius: { sm: 10, md: 18, lg: 24 },
   shadow: { shadowColor: '#183028', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.06, shadowRadius: 12, elevation: 2 },
   typography: {

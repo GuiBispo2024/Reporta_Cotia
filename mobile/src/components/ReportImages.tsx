@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from './Button';
 import { getEnvironment } from '../config/environment';
 import { resolveImageUrl } from '../utils/imageUrl';
@@ -26,7 +27,7 @@ export function ReportImages({ report }: { report: Report }) {
       <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>Foto {index + 1} de {urls.length}</Text>
     </Pressable>)}</ScrollView>
     <Modal visible={selected !== null} onRequestClose={() => setSelected(null)} animationType="fade">
-      <View style={{ flex: 1, backgroundColor: theme.colors.background, padding: 24, paddingTop: 56, gap: 16 }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}><View style={{ flex: 1, padding: theme.spacing.md, gap: theme.spacing.md }}>
         <Button title="Fechar foto" onPress={() => setSelected(null)} />
         {selected && <>
           {failed.includes(selected) && <>
@@ -36,7 +37,7 @@ export function ReportImages({ report }: { report: Report }) {
           <Image key={`${selected}-${retry}`} source={{ uri: selected }} accessibilityLabel="Foto ampliada da denúncia" resizeMode="contain" style={{ flex: 1 }}
             onError={() => setFailed((current) => current.includes(selected) ? current : [...current, selected])} />
         </>}
-      </View>
+      </View></SafeAreaView>
     </Modal>
   </View>;
 }

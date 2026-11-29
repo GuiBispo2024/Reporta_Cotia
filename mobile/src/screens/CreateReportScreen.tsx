@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Keyboard, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button } from '../components/Button';
 import { Field } from '../components/Field';
@@ -16,6 +16,7 @@ import { ReportImages } from '../components/ReportImages';
 import { UploadProgress } from '../components/UploadProgress';
 import type { ReportTransfer } from '../services/reportService';
 import { Hero } from '../components/Hero';
+import { Choices } from '../components/Choices';
 import { Surface } from '../components/Surface';
 
 export function CreateReportScreen({ navigation, initialReport }: { navigation: Pick<NativeStackNavigationProp<RootStackParamList>, 'replace' | 'popToTop'>; initialReport?: Report }) {
@@ -133,8 +134,14 @@ export function CreateReportScreen({ navigation, initialReport }: { navigation: 
     <Button title="Descartar rascunho" disabled={locked || selecting || locating} onPress={() => Alert.alert('Descartar rascunho?', 'Os textos e fotos salvos neste aparelho serão removidos.', [
       { text: 'Cancelar', style: 'cancel' }, { text: 'Descartar', style: 'destructive', onPress: () => void discardDraft() },
     ])} />
+    </Surface>
+    <Surface>
+    <Text accessibilityRole="header" style={theme.typography.heading}>Informações da ocorrência</Text>
     <Field icon="pencil-square" label="Título" value={input.titulo} onChangeText={field('titulo')} error={fieldErrors.titulo} hint="Obrigatório. Resuma o problema em até 120 caracteres." maxLength={120} editable={!locked} />
     <Field label="Descrição" value={input.descricao} onChangeText={field('descricao')} error={fieldErrors.descricao} hint="Obrigatória. Descreva o problema sem incluir dados pessoais." maxLength={2000} multiline editable={!locked} />
+    </Surface>
+    <Surface>
+    <Text accessibilityRole="header" style={theme.typography.heading}>Localização e endereço</Text>
     <Field icon="geo-alt-fill" label="Endereço / localização" value={input.localizacao} onChangeText={field('localizacao')} error={fieldErrors.localizacao} hint="Obrigatório. Confira o endereço antes de enviar." maxLength={255} editable={!locked} />
     <Field label="Bairro (opcional)" value={input.bairro} onChangeText={field('bairro')} maxLength={120} editable={!locked} />
     <Text style={styles.body}>Na consulta pública, o endereço é ocultado e a localização aparece aproximada. Você e a moderação autorizada mantêm acesso aos dados exatos.</Text>
@@ -143,12 +150,12 @@ export function CreateReportScreen({ navigation, initialReport }: { navigation: 
     <Field label="Latitude (opcional)" value={latitude} onChangeText={setLatitude} maxLength={24} editable={!locked && !locating} autoCapitalize="none" />
     <Field label="Longitude (opcional)" value={longitude} onChangeText={setLongitude} maxLength={24} editable={!locked && !locating} autoCapitalize="none" />
     <Button title="Remover coordenadas" disabled={locked || locating || (!latitude && !longitude)} onPress={() => { setLatitude(''); setLongitude(''); setLocationNotice(''); }} />
-    <Text style={styles.body}>Categoria</Text>
-    <View style={styles.categories}>{categories.map((category) => <Pressable key={category} accessibilityRole="radio"
-      accessibilityLabel={category} accessibilityState={{ selected: input.categoria === category, disabled: locked }}
-      disabled={locked} onPress={() => field('categoria')(category)} style={[styles.category, input.categoria === category && styles.selected]}>
-      <Text style={{ color: input.categoria === category ? theme.colors.onPrimary : theme.colors.text }}>{category}</Text>
-    </Pressable>)}</View>
+    </Surface>
+    <Surface>
+    <Choices label="Categoria" value={input.categoria} options={categories.map(value => ({ value, label: value }))} disabled={locked} onChange={field('categoria')} />
+    </Surface>
+    <Surface>
+    <Text accessibilityRole="header" style={theme.typography.heading}>Fotografias</Text>
     {initialReport && <>
       {!removeImages && !photos.length && <ReportImages report={initialReport} />}
       <Text style={styles.body}>{photos.length ? 'As novas fotos substituirão todas as fotos atuais.' : removeImages ? 'As fotos atuais serão removidas ao reenviar.' : 'As fotos atuais serão mantidas. Anexar novas fotos substitui todas as atuais.'}</Text>
@@ -163,9 +170,12 @@ export function CreateReportScreen({ navigation, initialReport }: { navigation: 
     <Button icon="camera" title="Tirar foto" disabled={locked || locating || selecting || photos.length >= 4} onPress={() => void pick('camera')} />
     <Button icon="images" title="Escolher da galeria" loading={selecting} disabled={locked || locating || photos.length >= 4} onPress={() => void pick('library')} />
     {photos.map((photo, index) => <View key={photo.uri} style={{ gap: 8 }}>
-      <Image source={{ uri: photo.uri }} accessibilityLabel={`Anexo ${index + 1}`} style={{ width: '100%', height: 180, borderRadius: 8 }} />
+      <Image source={{ uri: photo.uri }} accessibilityLabel={`Anexo ${index + 1}`} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: theme.radius.sm }} />
       <Button title={`Remover foto ${index + 1}`} disabled={locked || selecting} onPress={() => setPhotos((current) => current.filter((item) => item.uri !== photo.uri))} />
     </View>)}
+    </Surface>
+    <Surface>
+    <Text accessibilityRole="header" style={theme.typography.heading}>Confirmação e envio</Text>
     {!canCreate && <Text accessibilityRole="alert">Sua conta não tem permissão para publicar denúncias.</Text>}
     {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
     {busy && <UploadProgress phase={phase} percent={percent} />}
@@ -175,7 +185,5 @@ export function CreateReportScreen({ navigation, initialReport }: { navigation: 
 }
 const styles = StyleSheet.create({
   body: { ...theme.typography.body, color: theme.colors.muted },
-  error: { color: theme.colors.danger }, categories: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  category: { padding: 12, minHeight: 48, justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
-  selected: { backgroundColor: theme.colors.primary },
+  error: { ...theme.typography.body, color: theme.colors.danger },
 });

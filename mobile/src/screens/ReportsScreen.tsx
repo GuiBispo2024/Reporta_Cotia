@@ -11,7 +11,6 @@ import { categories, listReports, listMyReports, type ReportFilters, type Report
 import { Choices } from '../components/Choices';
 import { toApiError } from '../utils/ApiError';
 import { theme } from '../theme';
-import { Hero } from '../components/Hero';
 import { Surface } from '../components/Surface';
 import { ReportCard } from '../components/ReportCard';
 import { Icon } from '../components/Icon';
@@ -49,34 +48,33 @@ export function ReportsScreen({ navigation, route }: { navigation: Pick<NativeSt
   }, [client, page, query, applied, attempt, isMine, user?.id]));
   const retry = () => setAttempt((value) => value + 1);
   function refreshAll() { retry(); setBoardRefresh((value) => value + 1); }
-  function apply() { setPage(1); setQuery(search); setApplied(filters); retry(); }
+  function apply() { setPage(1); setQuery(search); setApplied(filters); setShowFilters(false); retry(); }
   return <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
     <FlatList data={result?.data ?? []} keyExtractor={(item) => String(item.id)} contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" ItemSeparatorComponent={() => <View style={{ height: 16 }} />}
       refreshing={busy} onRefresh={refreshAll}
       ListHeaderComponent={<View style={styles.header}>
-        <Hero title={isMine ? 'Minhas denúncias' : user ? `Olá, ${user.username}!` : 'Ajude a melhorar Cotia.'} icon={isMine ? 'clipboard2-check' : 'geo-alt-fill'}
-          description={isMine ? 'Acompanhe também registros pendentes e rejeitados.' : 'Registre problemas urbanos e acompanhe as mudanças no seu bairro.'}>
-        {!!notice && <Text accessibilityRole="alert" style={[styles.body, { color: theme.colors.onDarkMuted }]}>{notice}</Text>}
-        {user ? <>
-          <Button title="Nova denúncia" icon="plus-lg" variant="accent" disabled={!user.permissions.includes('denuncia.create')} onPress={() => navigation.navigate('CreateReport')} />
-        </> : <>
-          <Button title="Entrar para publicar" icon="plus-lg" variant="accent" onPress={() => navigation.navigate('Login')} />
-          <Button title="Criar conta" icon="person" onPress={() => navigation.navigate('Register')} />
-        </>}
-        </Hero>
+        <View style={{ gap: 8 }}>
+          <Text accessibilityRole="header" style={styles.heading}>{isMine ? 'Minhas denúncias' : 'Na comunidade'}</Text>
+          <Text style={styles.body}>{isMine ? 'Acompanhe o que você publicou.' : 'Veja os problemas relatados e acompanhe as soluções.'}</Text>
+          {!!notice && <Text accessibilityRole="alert" style={styles.body}>{notice}</Text>}
+          {user ? <Button title="Nova denúncia" icon="plus-lg" variant="primary" disabled={!user.permissions.includes('denuncia.create')} onPress={() => navigation.navigate('CreateReport')} />
+            : <Button title="Entrar para publicar" icon="plus-lg" onPress={() => navigation.navigate('Login')} />}
+        </View>
         {isMine && user && <PersonalReportBoard key={user.id} refreshVersion={boardRefresh} />}
         <Surface>
-        <Text style={styles.heading}>Encontre uma denúncia</Text>
         <Field label="Buscar pelo título" icon="search" placeholder="Ex.: buraco na avenida" value={search} onChangeText={setSearch} maxLength={120} returnKeyType="search"
           onSubmitEditing={apply} />
         <Button title={showFilters ? 'Ocultar filtros' : 'Mostrar filtros'} icon="sliders" onPress={() => setShowFilters((value) => !value)} />
+        {!showFilters && Object.values(applied).some(Boolean) && <Text style={styles.body}>
+          Filtros: {[applied.categoria, applied.resolucaoStatus && resolutionLabels[applied.resolucaoStatus], applied.sort === 'oldest' ? 'Mais antigas' : applied.sort === 'likes' ? 'Mais curtidas' : applied.sort === 'shares' ? 'Mais compartilhadas' : null].filter(Boolean).join(' · ') || 'Mais recentes'}
+        </Text>}
         {showFilters && <>
           <Choices label="Categoria" value={filters.categoria ?? ''} options={[{ value: '', label: 'Todas' }, ...categories.map((value) => ({ value, label: value }))]} onChange={(categoria) => setFilters((current) => ({ ...current, categoria: categoria || undefined }))} />
           <Choices label="Situação" value={filters.resolucaoStatus ?? ''} options={[{ value: '', label: 'Todas' }, ...Object.entries(resolutionLabels).map(([value, label]) => ({ value, label }))]} onChange={(resolucaoStatus) => setFilters((current) => ({ ...current, resolucaoStatus: resolucaoStatus || undefined }))} />
           <Choices label="Ordenação" value={filters.sort ?? 'newest'} options={[{ value: 'newest', label: 'Mais recentes' }, { value: 'oldest', label: 'Mais antigas' }, ...(!isMine ? [{ value: 'likes', label: 'Mais curtidas' }, { value: 'shares', label: 'Mais compartilhadas' }] : [])]} onChange={(sort) => setFilters((current) => ({ ...current, sort: sort as ReportFilters['sort'] }))} />
-          <Button title="Limpar filtros e busca" onPress={() => { setFilters({}); setApplied({}); setSearch(''); setQuery(''); setPage(1); retry(); }} />
         </>}
+        {(!!query || Object.values(applied).some(Boolean) || showFilters) && <Button title="Limpar filtros e busca" onPress={() => { setFilters({}); setApplied({}); setSearch(''); setQuery(''); setPage(1); retry(); }} />}
         <Button title="Buscar" icon="search" variant="primary" loading={busy} onPress={apply} />
         </Surface>
         <Text accessibilityRole="header" style={styles.heading}>{isMine ? 'Seus registros' : 'Denúncias publicadas'}</Text>
@@ -98,7 +96,7 @@ export function ReportsScreen({ navigation, route }: { navigation: Pick<NativeSt
 }
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.background },
-  content: { padding: 18, paddingBottom: 32, flexGrow: 1, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  content: { padding: theme.spacing.md, paddingBottom: theme.spacing.xl, flexGrow: 1, maxWidth: theme.dimensions.contentMaxWidth, width: '100%', alignSelf: 'center' },
   header: { gap: 16, marginBottom: 24 }, footer: { gap: 16, marginTop: 24 },
   heading: { ...theme.typography.heading, color: theme.colors.text },
   body: { ...theme.typography.body, color: theme.colors.muted }, error: { ...theme.typography.body, color: theme.colors.danger },

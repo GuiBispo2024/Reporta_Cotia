@@ -7,6 +7,8 @@ import { ProfileScreen } from '../screens/ProfileScreen';
 import { CommunityScreen } from '../screens/CommunityScreen';
 import { useAuth } from '../context/AuthContext';
 import { theme } from '../theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useWindowDimensions } from 'react-native';
 import type { MainTabParamList, RootStackParamList } from './types';
 
 const Tabs = createBottomTabNavigator<MainTabParamList>();
@@ -21,11 +23,13 @@ function MapTab({ navigation }: BottomTabScreenProps<MainTabParamList, 'Map'>) {
 function DenounceAction() { return null; }
 export function MainTabs({ onDenounce }: { onDenounce: () => void }) {
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
   return <Tabs.Navigator screenOptions={({ route }) => ({
     headerTintColor: theme.colors.onPrimary, headerStyle: { backgroundColor: theme.colors.primaryDark }, headerShadowVisible: false,
     headerTitle: () => <Brand />, tabBarActiveTintColor: theme.colors.primaryDark,
     tabBarInactiveTintColor: theme.colors.muted, tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
-    tabBarStyle: { backgroundColor: theme.colors.surface, borderTopColor: theme.colors.border },
+    tabBarStyle: { backgroundColor: theme.colors.surface, borderTopColor: theme.colors.border, height: Math.max(56, 32 + 20 * fontScale) + insets.bottom, paddingBottom: insets.bottom },
     tabBarHideOnKeyboard: true,
     tabBarItemStyle: { paddingVertical: 4, minHeight: 52 }, tabBarActiveBackgroundColor: theme.colors.tint,
     tabBarIcon: ({ color, focused }) => <Icon name={route.name === 'Map' ? 'geo-alt-fill' : route.name === 'Denounce' ? 'plus-lg' : route.name === 'Reports' ? focused ? 'house-fill' : 'house' : route.name === 'MyReports' ? 'clipboard2-check' : 'person-circle'} color={color} size={23} />,

@@ -23,12 +23,15 @@ module.exports = () => {
         ITSAppUsesNonExemptEncryption: false,
       },
     },
-    android: { package: `br.com.reportacotia.app${suffix}` },
+    android: {
+      package: `br.com.reportacotia.app${suffix}`,
+      ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
+    },
     plugins: ['expo-notifications', ['expo-dev-client', { launchMode: 'launcher' }], ['./plugins/withReportMaps.cjs', {
       ...(process.env.GOOGLE_MAPS_ANDROID_API_KEY ? { androidGoogleMapsApiKey: process.env.GOOGLE_MAPS_ANDROID_API_KEY } : {}),
     }], 'expo-status-bar', 'expo-secure-store', ['expo-image-picker', {
       photosPermission: 'Selecionar fotos para anexar à denúncia.', cameraPermission: 'Fotografar problemas urbanos para a denúncia.', microphonePermission: false,
     }], ['expo-location', { locationWhenInUsePermission: 'Usar sua localização para indicar onde está o problema urbano.' }], ['expo-build-properties', { android: { usesCleartextTraffic: isDevelopment } }]],
-    extra: { ...environment, ...(process.env.EXPO_PROJECT_ID ? { eas: { projectId: process.env.EXPO_PROJECT_ID } } : {}), mapsAndroidConfigured: !!process.env.GOOGLE_MAPS_ANDROID_API_KEY, publicWebUrl: process.env.PUBLIC_WEB_URL || '' },
+    extra: { ...environment, eas: { projectId: process.env.EXPO_PROJECT_ID || 'bc1021f7-4e1a-4cfe-90d7-9b2a97e1bb90' }, mapsAndroidConfigured: !!process.env.GOOGLE_MAPS_ANDROID_API_KEY, publicWebUrl: process.env.PUBLIC_WEB_URL || '' },
   };
 };

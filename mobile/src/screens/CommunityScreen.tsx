@@ -5,7 +5,6 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import MapView, { Marker } from 'react-native-maps';
 import { Screen } from '../components/Screen';
 import { Surface } from '../components/Surface';
-import { Hero } from '../components/Hero';
 import { Button } from '../components/Button';
 import { Choices } from '../components/Choices';
 import { NativeReportMap } from '../components/NativeReportMap';
@@ -23,6 +22,8 @@ export function CommunityScreen({ navigation }: { navigation: Pick<NativeStackNa
   const { width, fontScale } = useWindowDimensions();
   const singleColumn = fontScale > 1.3 || width / fontScale < 320;
   const [filters, setFilters] = useState<CommunityFilters>({});
+  const [showFilters, setShowFilters] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
   const [applied, setApplied] = useState<CommunityFilters>({});
   const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<Community | null>(null);
@@ -64,12 +65,16 @@ export function CommunityScreen({ navigation }: { navigation: Pick<NativeStackNa
     finally { locatingRef.current = false; if (version === focusVersion.current) setLocating(false); }
   }
   return <Screen>
-    <Hero title="Cotia no mapa" description="Ocorrências aprovadas e participação da comunidade." icon="geo-alt-fill" />
+    <Text accessibilityRole="header" style={theme.typography.heading}>Cotia no mapa</Text>
     <Surface>
-      <Text accessibilityRole="header" style={theme.typography.heading}>Filtrar ocorrências</Text>
+      <Button title={showFilters ? 'Ocultar filtros do mapa' : 'Filtrar ocorrências'} icon="sliders" onPress={() => setShowFilters(value => !value)} />
+      {!showFilters && (applied.categoria || applied.resolucaoStatus) && <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>Filtros: {[applied.categoria, applied.resolucaoStatus && resolutionLabels[applied.resolucaoStatus]].filter(Boolean).join(' · ')}</Text>}
+      {showFilters && <>
       <Choices label="Categoria" value={filters.categoria ?? ''} options={[{ value: '', label: 'Todas' }, ...categories.map(value => ({ value, label: value }))]} onChange={categoria => setFilters(current => ({ ...current, categoria: categoria || undefined }))} />
       <Choices label="Situação" value={filters.resolucaoStatus ?? ''} options={[{ value: '', label: 'Todas' }, ...Object.entries(resolutionLabels).map(([value, label]) => ({ value, label }))]} onChange={resolucaoStatus => setFilters(current => ({ ...current, resolucaoStatus: resolucaoStatus || undefined }))} />
-      <Button title="Aplicar filtros do mapa" icon="sliders" variant="primary" disabled={loading} onPress={() => { setApplied(filters); setAttempt(value => value + 1); }} />
+      <Button title="Aplicar filtros do mapa" icon="sliders" variant="primary" disabled={loading} onPress={() => { setApplied(filters); setShowFilters(false); setAttempt(value => value + 1); }} />
+      <Button title="Limpar filtros do mapa" onPress={() => { setFilters({}); setApplied({}); setShowFilters(false); setAttempt(value => value + 1); }} />
+      </>}
       <Button title="Atualizar comunidade" icon="arrow-clockwise" loading={loading} onPress={() => setAttempt(value => value + 1)} />
     </Surface>
     {loading ? <ActivityIndicator accessibilityLabel="Carregando comunidade" /> : error ? <Surface>
@@ -83,9 +88,12 @@ export function CommunityScreen({ navigation }: { navigation: Pick<NativeStackNa
             <Text style={theme.typography.heading}>{count.toLocaleString('pt-BR')}</Text><Text style={theme.typography.body}>{label}</Text>
           </View>)}
         </View>
-        <Text>Totais atuais das aprovadas para os filtros aplicados, incluindo denúncias sem GPS. Andamento e resolvidas já fazem parte do total.</Text>
+        <Button variant="ghost" title={showSummary ? 'Ocultar resumo por categoria' : 'Ver resumo por categoria'} onPress={() => setShowSummary(value => !value)} />
+        {showSummary && <>
+        <Text>Totais das denúncias aprovadas para os filtros aplicados, incluindo as sem GPS. Em andamento e resolvidas fazem parte do total.</Text>
         <Text accessibilityRole="header" style={theme.typography.button}>Por categoria</Text>
         {data.categories.map(item => <Text key={item.label}>{item.label}: {item.total.toLocaleString('pt-BR')}</Text>)}
+        </>}
         {data.summary.total === 0 && <Text>Nenhuma denúncia pública para estes filtros.</Text>}
       </Surface>
       <Surface>
