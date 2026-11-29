@@ -12,7 +12,7 @@ export function LocationCard({ location }: { location: MapLocation }) {
   return <View style={{ gap: theme.spacing.sm }}>
     {!!location.localizacao && <Text selectable style={theme.typography.body}>{publicAddress(location.localizacao)}{location.bairro ? ` · ${location.bairro}` : ''}</Text>}
     {target?.coordinates && <Text selectable style={{ ...theme.typography.caption, color: theme.colors.muted }}>Coordenadas: {target.coordinates.latitude}, {target.coordinates.longitude}</Text>}
-    {target?.approximate && <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>{location.locationApproximate ? 'Localização aproximada para preservar a privacidade. O mapa externo usa as coordenadas disponibilizadas pela denúncia.' : 'Sem coordenadas válidas. A busca pelo endereço pode mostrar uma localização aproximada.'}</Text>}
+    {target?.approximate && <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>{location.locationApproximate ? 'Localização aproximada do problema urbano. O mapa externo usa as coordenadas disponibilizadas pela denúncia.' : 'Sem coordenadas válidas. A busca pelo endereço pode mostrar uma localização aproximada.'}</Text>}
     {target ? <Button icon="geo-alt-fill" title="Ver localização no mapa" onPress={() => {
       setError(''); void openExternalMap(location).catch(reason => setError(toApiError(reason).message));
     }} /> : <Text style={{ ...theme.typography.body, color: theme.colors.muted }}>Localização indisponível.</Text>}

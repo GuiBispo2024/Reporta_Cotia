@@ -1,17 +1,38 @@
-// Public individual locations use a fixed 0.01 degree grid (about 1 km in Cotia).
-// This is generalization, not anonymity; private originals are never overwritten.
-function approximateCoordinates(latitude, longitude) {
-  if ([latitude, longitude].some(value => !['number', 'string'].includes(typeof value) || (typeof value === 'string' && !value.trim()))) return { latitude: null, longitude: null };
+// Representation only: never modify persisted coordinates or authorization.
+const PUBLIC_GEOGRAPHY_PRECISION = Object.freeze({ PUBLIC_INFRASTRUCTURE: 4, SENSITIVE: 2, DEFAULT: 2 });
+const PUBLIC_GEOGRAPHY_PRIVACY = Object.freeze({ coordinatePrecision: PUBLIC_GEOGRAPHY_PRECISION.DEFAULT, approximate: true });
+const { verificationCurrent, stripLocationAudit } = require('./locationDisclosure');
+
+function publicCoordinatePrecision(report) {
+  return report?.status === 'aprovada' && verificationCurrent(report)
+    ? PUBLIC_GEOGRAPHY_PRECISION.PUBLIC_INFRASTRUCTURE : PUBLIC_GEOGRAPHY_PRECISION.DEFAULT;
+}
+
+function roundCoordinates(latitude, longitude, precision) {
+  if (![PUBLIC_GEOGRAPHY_PRECISION.DEFAULT, PUBLIC_GEOGRAPHY_PRECISION.PUBLIC_INFRASTRUCTURE].includes(precision)) throw new TypeError('Unsupported public coordinate precision');
+  if ([latitude, longitude].some(value => !['number', 'string'].includes(typeof value)
+    || (typeof value === 'string' && !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())))) return { latitude: null, longitude: null };
   const lat = Number(latitude), lon = Number(longitude);
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return { latitude: null, longitude: null };
-  return { latitude: Math.round(lat * 100) / 100, longitude: Math.round(lon * 100) / 100 };
+  const factor = 10 ** precision;
+  return { latitude: Math.round(lat * factor) / factor, longitude: Math.round(lon * factor) / factor };
+}
+function approximateCoordinates(latitude, longitude, report) {
+  return roundCoordinates(latitude, longitude, publicCoordinatePrecision(report));
+}
+function publicLocation(report) {
+  const locationPrecision = publicCoordinatePrecision(report);
+  return { ...roundCoordinates(report.latitude, report.longitude, locationPrecision), locationApproximate: true, locationPrecision };
+}
+function publicIndividualPrivacy(reports) {
+  return { ...PUBLIC_GEOGRAPHY_PRIVACY, coordinatePrecision: Math.max(PUBLIC_GEOGRAPHY_PRECISION.DEFAULT, ...reports.map(publicCoordinatePrecision)) };
 }
 function publicReport(record) {
   const value = record?.get ? record.get({ plain: true }) : { ...record };
   delete value.tituloOriginal;
   delete value.descricaoOriginal;
   delete value.motivoRejeicao;
-  return { ...value, ...('latitude' in value || 'longitude' in value ? approximateCoordinates(value.latitude, value.longitude) : {}),
+  return { ...stripLocationAudit(value), ...('latitude' in value || 'longitude' in value ? publicLocation(value) : { locationPrecision: publicCoordinatePrecision(value) }),
     localizacao: 'Cotia — localização aproximada', bairro: '', locationApproximate: true };
 }
 function publicResults(result) {
@@ -28,4 +49,4 @@ function publicBreakdown(value = {}) {
   }
   return { ...value, neighborhoods: [...regions].map(([label, total]) => ({ label, total })) };
 }
-module.exports = { approximateCoordinates, publicReport, publicResults, publicMapTitle, publicBreakdown };
+module.exports = { PUBLIC_GEOGRAPHY_PRECISION, PUBLIC_GEOGRAPHY_PRIVACY, publicCoordinatePrecision, roundCoordinates, approximateCoordinates, publicLocation, publicIndividualPrivacy, publicReport, publicResults, publicMapTitle, publicBreakdown };

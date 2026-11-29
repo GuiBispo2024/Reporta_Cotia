@@ -11,6 +11,13 @@ import Compartilhar from '../components/Compartilhar';
 import Comentarios from '../components/Comentarios';
 import ImageCarousel from '../components/ImageCarousel';
 
+function reportCoordinates(report) {
+  const values = [report?.latitude, report?.longitude];
+  if (values.some(value => !['number', 'string'].includes(typeof value) || (typeof value === 'string' && !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())))) return null;
+  const [latitude, longitude] = values.map(Number);
+  return Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
+}
+
 export default function DetalheDenuncia() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -27,10 +34,10 @@ export default function DetalheDenuncia() {
     }
   }, [loading, hash]);
 
-  const mapUrl = denuncia?.latitude && denuncia?.longitude
+  const coordinates = reportCoordinates(denuncia);
+  const mapUrl = coordinates
     ? (() => {
-        const lat = Number(denuncia.latitude);
-        const lon = Number(denuncia.longitude);
+        const { latitude: lat, longitude: lon } = coordinates;
         const offset = 0.004;
         const bbox = `${lon - offset},${lat - offset},${lon + offset},${lat + offset}`;
         return `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${lat},${lon}`;
@@ -53,14 +60,14 @@ export default function DetalheDenuncia() {
     if (denuncia.locationApproximate) { setResolvedAddress(original || 'Localização aproximada em Cotia'); return; }
     const genericAddress = !original || /^(localização atual|seu local)$/i.test(original);
 
-    if (!genericAddress || !denuncia.latitude || !denuncia.longitude) {
+    const availableCoordinates = reportCoordinates(denuncia);
+    if (!genericAddress || !availableCoordinates) {
       setResolvedAddress(original || 'Endereço não informado');
       return;
     }
 
     let active = true;
-    const latitude = Number(denuncia.latitude);
-    const longitude = Number(denuncia.longitude);
+    const { latitude, longitude } = availableCoordinates;
     setResolvedAddress(`Latitude ${latitude.toFixed(7)}, Longitude ${longitude.toFixed(7)}`);
 
     fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`, {
@@ -120,7 +127,7 @@ export default function DetalheDenuncia() {
 
           {mapUrl ? (
             <section className="rc-map-section mt-4">
-              <div className="rc-map-header"><div><h2><i aria-hidden="true" className="bi bi-map me-2" />Local do problema</h2><p>{denuncia.locationApproximate ? 'Região aproximada para preservar a privacidade.' : 'Visualize a localização sem sair do Reporta Cotia.'}</p></div><span className="rc-map-coordinates">{Number(denuncia.latitude).toFixed(denuncia.locationApproximate ? 2 : 5)}, {Number(denuncia.longitude).toFixed(denuncia.locationApproximate ? 2 : 5)}</span></div>
+              <div className="rc-map-header"><div><h2><i aria-hidden="true" className="bi bi-map me-2" />Local do problema</h2><p>{denuncia.locationApproximate ? 'Região aproximada para preservar a privacidade.' : 'Visualize a localização sem sair do Reporta Cotia.'}</p></div><span className="rc-map-coordinates">{denuncia.locationApproximate ? String(coordinates.latitude) : coordinates.latitude.toFixed(5)}, {denuncia.locationApproximate ? String(coordinates.longitude) : coordinates.longitude.toFixed(5)}</span></div>
               <iframe className="rc-map-frame" src={mapUrl} title={`Mapa da localização de ${denuncia.titulo}`} loading="lazy" referrerPolicy="no-referrer" />
               <div className="rc-map-caption"><i aria-hidden="true" className="bi bi-geo-alt-fill" /><span>{resolvedAddress || denuncia.localizacao}</span><small>Mapa fornecido pelo OpenStreetMap</small></div>
             </section>

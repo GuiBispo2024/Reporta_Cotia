@@ -30,3 +30,12 @@ test('consulta privada conserva o comportamento de geocodificação existente', 
   render(<DetalheDenuncia />);
   await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('lat=-23.61&lon=-46.92'), expect.any(Object)));
 });
+
+test.each([[-23.6123, -46.9877], [0, 0]])('marcador público usa %s, %s sem novo arredondamento ou geocodificação', async (latitude, longitude) => {
+  denunciaService.buscarPorId.mockResolvedValue({ ...report, latitude, longitude, locationApproximate: true, locationPrecision: 4 });
+  render(<DetalheDenuncia />);
+  await screen.findByText('Região aproximada para preservar a privacidade.');
+  expect(screen.getByText(`${latitude}, ${longitude}`)).toBeInTheDocument();
+  expect(screen.getByTitle('Mapa da localização de Ocorrência').getAttribute('src')).toContain(`marker=${latitude},${longitude}`);
+  expect(global.fetch).not.toHaveBeenCalled();
+});

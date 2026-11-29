@@ -6,6 +6,7 @@ const AnalyticsService = require('../services/AnalyticsService');
 const { PERMISSIONS } = require('../constants/accessControl');
 
 router.use(auth);
+router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
 /**
  * @swagger

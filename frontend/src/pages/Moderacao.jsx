@@ -11,6 +11,7 @@ import ResolutionTimeline from "../components/ResolutionTimeline";
 import { friendlyError } from '../utils/errorMessage';
 import ImageCarousel from '../components/ImageCarousel';
 import { hasPermission, PERMISSIONS } from '../utils/accessControl';
+import LocationDisclosureForm from '../components/LocationDisclosureForm';
 
 const SETORES = [
   'Secretaria de Infraestrutura e Obras',
@@ -179,6 +180,15 @@ export default function Moderacao() {
     } catch (err) {
       alert(friendlyError(err, 'Não foi possível reabrir a moderação.'));
     }
+  };
+
+  const locationSaved = result => {
+    const updated = result.denuncia;
+    const merge = list => list.map(item => item.id === updated.id ? { ...item, ...updated } : item);
+    setDenuncias(list => updated.status === 'pendente' ? merge(list) : list.filter(item => item.id !== updated.id));
+    setAprovadas(list => updated.status === 'aprovada' ? list.some(item => item.id === updated.id) ? merge(list) : [updated, ...list] : list.filter(item => item.id !== updated.id));
+    setRejeitadas(list => updated.status === 'rejeitada' ? merge(list) : list.filter(item => item.id !== updated.id));
+    setSelectedReport(current => current?.id === updated.id ? { ...current, ...updated, queue: updated.status === 'aprovada' ? 'approved' : updated.status === 'rejeitada' ? 'rejected' : 'pending' } : current);
   };
 
   if (!canViewModeration) return null;
@@ -377,6 +387,7 @@ export default function Moderacao() {
                 <textarea id={`${accessibilityId}-field-6`} className="form-control" rows="4" maxLength="1000" placeholder="Explique o que o cidadão pode corrigir..." value={motivos[selectedReport.id] || ''} onChange={event => setMotivos(current => ({ ...current, [selectedReport.id]: event.target.value }))} />
                 <div className="d-grid gap-2 mt-3"><button className="btn btn-success" onClick={() => moderar(selectedReport.id, 'aprovada')}><i aria-hidden="true" className="bi bi-check-circle me-1" />Aprovar denúncia</button><button className="btn btn-danger" disabled={!motivos[selectedReport.id]?.trim()} onClick={() => moderar(selectedReport.id, 'rejeitada')}><i aria-hidden="true" className="bi bi-x-circle me-1" />Rejeitar denúncia</button></div>
               </> : <p className="rc-permission-note"><i aria-hidden="true" className="bi bi-eye" /> Você possui acesso somente para consultar esta denúncia.</p>}
+              <LocationDisclosureForm key={selectedReport.id} report={selectedReport} canReview={canReviewModeration} onSaved={locationSaved} />
             </aside>
           </div>
         </section>

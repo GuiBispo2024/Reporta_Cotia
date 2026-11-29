@@ -3,12 +3,14 @@ const { Op } = require('sequelize');
 const { legacyNeighborhood } = require('../analytics/quality');
 const withNeighborhood = record => {
   const report = record.get ? record.get({ plain: true }) : record;
+  // Verification is bound to the stored neighborhood, not a synthesized label.
+  if (report.locationVerification) return report;
   return { ...report, bairro: report.bairro?.trim() || legacyNeighborhood(report.localizacao) || null };
 };
 
-const REPORT_FIELDS = ['id', 'titulo', 'descricao', 'localizacao', 'bairro', 'categoria', 'status', 'resolucaoStatus', 'setorResponsavel', 'motivoRejeicao', 'createdAt', 'updatedAt', 'resolucaoAtualizadaEm'];
+const REPORT_FIELDS = ['id', 'titulo', 'descricao', 'localizacao', 'bairro', 'categoria', 'status', 'resolucaoStatus', 'setorResponsavel', 'motivoRejeicao', 'createdAt', 'updatedAt', 'resolucaoAtualizadaEm', 'latitude', 'longitude', 'locationDisclosureStatus', 'locationVerification'];
 const EXPORT_FIELDS = ['id', 'titulo', 'localizacao', 'bairro', 'categoria', 'status', 'resolucaoStatus', 'setorResponsavel', 'createdAt', 'updatedAt'];
-const MAP_FIELDS = [...REPORT_FIELDS, 'latitude', 'longitude'];
+const MAP_FIELDS = REPORT_FIELDS;
 
 class BoardRepository {
   static grouped(where, fields, transaction = null) {

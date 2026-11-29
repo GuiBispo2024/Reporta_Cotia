@@ -1,7 +1,8 @@
 const BoardRepository = require('../repositories/BoardRepository');
 const AnalyticsService = require('./AnalyticsService');
 const AppError = require('../utils/AppError');
-const { publicReport, publicMapTitle, publicBreakdown } = require('../utils/publicGeography');
+const { publicReport, publicMapTitle, publicBreakdown, PUBLIC_GEOGRAPHY_PRIVACY, publicIndividualPrivacy } = require('../utils/publicGeography');
+const { stripLocationAudit } = require('../utils/locationDisclosure');
 const CommunityService = require('./CommunityService');
 const { PERMISSIONS } = require('../constants/accessControl');
 const { hasPermission } = require('../utils/authorization');
@@ -239,7 +240,13 @@ class BoardService {
       const totalPages = Math.ceil(total / limit);
       const currentPage = Math.min(page, Math.max(totalPages, 1));
       return { key: item.key, label: item.label, total, page: currentPage, totalPages,
-        reports: (await BoardRepository.reports({ ...where, ...item.where }, currentPage, limit)).map(report => publicView ? publicReport(report) : report) };
+        reports: (await BoardRepository.reports({ ...where, ...item.where }, currentPage, limit)).map(report => {
+          if (publicView) return publicReport(report);
+          const visible = stripLocationAudit(report);
+          delete visible.latitude;
+          delete visible.longitude;
+          return visible;
+        }) };
     }));
     const summary = summaryFromCounts(counts);
     const livePublic = publicView ? await CommunityService.indicators(where) : null;
@@ -282,8 +289,9 @@ class BoardService {
       ...(publicView ? { status: 'aprovada' } : {}),
       ...parsedFilters.where
     };
+    const precision = publicView ? PUBLIC_GEOGRAPHY_PRIVACY.coordinatePrecision : HEATMAP.precision;
     const aggregated = await BoardRepository.heatmapCells(where, {
-      precision: HEATMAP.precision,
+      precision,
       minReports: HEATMAP.minReports,
       limit: HEATMAP.limit + 1
     });
@@ -302,7 +310,7 @@ class BoardService {
         truncated
       },
       privacy: {
-        coordinatePrecision: HEATMAP.precision,
+        coordinatePrecision: precision,
         minimumReportsPerCell: HEATMAP.minReports
       },
       filters: parsedFilters.filters
@@ -331,7 +339,7 @@ class BoardService {
       scope: scopeType,
       generatedAt: new Date().toISOString(),
       ...map,
-      ...(publicView ? { points: map.points.map(point => ({ ...publicReport(point), titulo: publicMapTitle(point.titulo) })), privacy: { coordinatePrecision: 2, approximate: true } } : {}),
+      ...(publicView ? { points: map.points.map(point => ({ ...publicReport(point), titulo: publicMapTitle(point.titulo) })), privacy: publicIndividualPrivacy(map.points) } : { points: map.points.map(stripLocationAudit) }),
       filters: parsedFilters.filters
     };
   }

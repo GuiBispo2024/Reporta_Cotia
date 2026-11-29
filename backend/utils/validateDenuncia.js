@@ -1,4 +1,5 @@
 const AppError = require('./AppError');
+const { ADMIN_LOCATION_FIELDS } = require('./locationDisclosure');
 
 const CATEGORIAS = [
   'Buraco e pavimentação',
@@ -24,6 +25,7 @@ function validateText(value, field, max, required = true) {
 }
 
 function validateDenuncia(data, { partial = false } = {}) {
+  if (ADMIN_LOCATION_FIELDS.some(key => Object.prototype.hasOwnProperty.call(data, key))) throw new AppError('A classificação geográfica só pode ser alterada pela moderação.', 403, 'ADMIN_LOCATION_FIELDS');
   validateText(data.titulo, 'Título', 120, !partial);
   validateText(data.descricao, 'Descrição', 2000, !partial);
   validateText(data.localizacao, 'Localização', 255, !partial);

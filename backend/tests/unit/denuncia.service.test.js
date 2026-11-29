@@ -114,7 +114,7 @@ describe('DenunciaService (unit)', () => {
 
     const res = await DenunciaService.buscarPorId(1);
 
-    expect(res).toEqual({ id: 1, status: 'aprovada', bairro: '', localizacao: 'Cotia — localização aproximada', locationApproximate: true });
+    expect(res).toEqual({ id: 1, status: 'aprovada', bairro: '', localizacao: 'Cotia — localização aproximada', locationApproximate: true, locationPrecision: 2 });
   });
 
   test('buscarPorId: erro se não existe', async () => {

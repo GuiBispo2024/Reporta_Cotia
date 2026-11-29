@@ -15,6 +15,20 @@ test('contrato mínimo usa filtros e cancelamento sem consultar denúncias indiv
   expect(JSON.stringify(result)).not.toMatch(/privado|123/);
   expect(mock.history.get).toHaveLength(1); expect(mock.history.get[0]?.signal).toBe(controller.signal);
 });
+
+test('respeita precisão declarada pela API, sem classificar categoria nem arredondar no mobile', async () => {
+  const published = { ...point, latitude: -23.6123, longitude: -46.9877, locationPrecision: 4, locationApproximate: true };
+  mock.onGet('community').reply(200, { ...fixture, privacy: { approximate: true, coordinatePrecision: 4 }, points: [published] });
+  expect((await getCommunity(client)).points).toEqual([published]);
+});
+
+test('comunidade aceita mistura de locais protegidos e verificados sem buscar detalhes privados', async () => {
+  const verified = { ...point, id: 2, latitude: -23.6123, longitude: -46.9877, locationPrecision: 4, locationApproximate: true };
+  const protectedPoint = { ...point, locationPrecision: 2, locationApproximate: true };
+  mock.onGet('community').reply(200, { ...fixture, privacy: { approximate: true, coordinatePrecision: 4 }, points: [protectedPoint, verified], total: 2 });
+  expect((await getCommunity(client)).points).toEqual([protectedPoint, verified]);
+  expect(mock.history.get).toHaveLength(1);
+});
 test.each([
   {}, { ...fixture, scope: 'analytical' }, { ...fixture, privacy: { approximate: true, coordinatePrecision: 7 } },
   { ...fixture, points: [{ ...point, status: 'pendente' }] },

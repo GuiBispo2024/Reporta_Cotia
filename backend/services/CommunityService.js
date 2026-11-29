@@ -1,5 +1,5 @@
 const BoardRepository = require('../repositories/BoardRepository');
-const { approximateCoordinates, publicMapTitle } = require('../utils/publicGeography');
+const { publicLocation, publicIndividualPrivacy, publicMapTitle } = require('../utils/publicGeography');
 const AppError = require('../utils/AppError');
 const { CATEGORIAS } = require('../utils/validateDenuncia');
 const { Op, Transaction } = require('sequelize');
@@ -42,9 +42,9 @@ class CommunityService {
         categories: indicators.categories,
         points: map.points.map(point => ({ id: point.id, titulo: publicMapTitle(point.titulo),
           categoria: CATEGORIAS.includes(point.categoria) ? point.categoria : 'Outros', status: 'aprovada', resolucaoStatus: point.resolucaoStatus,
-          ...approximateCoordinates(point.latitude, point.longitude) })),
+          ...publicLocation(point) })),
         total: map.total, limit: map.limit, truncated: map.truncated, filters: selected,
-        privacy: { coordinatePrecision: 2, approximate: true, addressIncluded: false } };
+        privacy: { ...publicIndividualPrivacy(map.points), addressIncluded: false } };
     });
   }
 }

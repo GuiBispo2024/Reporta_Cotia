@@ -31,6 +31,8 @@ const Denuncia = sequelize.define('Denuncia', {
     type: DataTypes.DECIMAL(10, 7),
     allowNull: true
   },
+  locationDisclosureStatus: { type: DataTypes.STRING(32), allowNull: false, defaultValue: 'protected', validate: { isIn: [['protected', 'public_verified']] } },
+  locationVerification: { type: DataTypes.JSON, allowNull: true },
   imageUrl: {
     type: DataTypes.STRING(1000),
     allowNull: true

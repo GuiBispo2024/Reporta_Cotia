@@ -59,6 +59,8 @@ O Error Boundary protege a renderização da árvore React e pode remontá-la. E
 
 ## Fluxos disponíveis no mobile
 
+A [verificação geográfica moderada](../docs/geography/moderated-verification/README.md) centraliza a precisão pública no backend: denúncias protegidas usam duas casas; denúncias aprovadas com verificação administrativa válida usam quatro. A migration mantém registros antigos e novos protegidos por padrão. `locationApproximate` continua indicando generalização e `locationPrecision` informa a resolução aplicada. Clientes usam os valores autorizados pela API, sem reconstruir coordenadas privadas. Uma mudança relevante revoga a verificação. A publicação desta funcionalidade depende da aplicação da migration e atualização da API e Web; esta entrega não altera módulos nativos nem exige outro APK.
+
 - Visitantes podem consultar denúncias aprovadas, buscar pelo título, navegar entre páginas e abrir detalhes.
 - O cadastro exige nome de usuário, e-mail e senha com pelo menos 6 caracteres, com confirmação. Após criar a conta, faça login.
 - O refresh token rotativo e seus prazos ficam no `expo-secure-store`; access JWT e perfil ficam somente na memória. Ao reabrir, a renovação valida a sessão no servidor. O token não é reutilizado se a URL da API mudar; credenciais do formato antigo são descartadas. A senha não é armazenada.

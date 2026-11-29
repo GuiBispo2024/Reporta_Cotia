@@ -81,7 +81,12 @@ describe('Boards pessoais e analíticos', () => {
     expect(response.body).not.toHaveProperty('moderation');
     expect(response.body).not.toHaveProperty('comparison');
     expect(response.body).not.toHaveProperty('categoryTrend');
-    expect(JSON.stringify(response.body)).not.toMatch(/"latitude"|"longitude"/);
+    for (const report of response.body.columns.flatMap(column => column.reports)) {
+      expect(report.locationPrecision).toBe(2);
+      expect(report.latitude).toBe(Number(report.latitude.toFixed(2)));
+      expect(report.longitude).toBe(Number(report.longitude.toFixed(2)));
+      expect(report).not.toHaveProperty('locationVerification');
+    }
     expect(JSON.stringify(response.body)).not.toContain('Minha pendente');
     expect(JSON.stringify(response.body)).not.toContain('Privada de outro autor');
     expect((await get('/boards/public', citizen, { column: 'rejeitada' })).status).toBe(400);
@@ -124,7 +129,7 @@ describe('Boards pessoais e analíticos', () => {
       scope: 'public',
       cells: [{ latitude: -23.6, longitude: -46.92, total: 3 }],
       summary: { cells: 1, representedReports: 3, maxIntensity: 3, truncated: false },
-      privacy: { coordinatePrecision: 3, minimumReportsPerCell: 3 }
+      privacy: { coordinatePrecision: 2, minimumReportsPerCell: 3 }
     });
     expect(Number.isNaN(Date.parse(publicResponse.body.generatedAt))).toBe(false);
     expect(JSON.stringify(publicResponse.body)).not.toMatch(/Minha aberta|Cotia|userId|localizacao|titulo/);
