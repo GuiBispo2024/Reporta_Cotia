@@ -3,7 +3,7 @@ import axios from 'axios';
 import { uploadAvatar } from '../src/services/avatarService';
 import { createHttpClient } from '../src/services/httpClient';
 import { login, register, getMe } from '../src/services/authService';
-import { listReports, listMyReports, createReport, getReport, getReportHistory, getSubmission, updateReport } from '../src/services/reportService';
+import { listReports, listMyReports, createReport, getReport, getReportHistory, getSubmission, updateReport, parseReport } from '../src/services/reportService';
 
 // Axios captura o construtor FormData ao importar: usar o polyfill nativo desde o início.
 jest.mock('axios', () => {
@@ -16,6 +16,15 @@ const mock = new MockAdapter(client);
 const user = { id: 7, username: 'Ana', email: 'ana@example.org', permissions: ['denuncia.create'] };
 const input = { titulo: 'Buraco', descricao: 'Descrição', localizacao: 'Rua A', bairro: '', categoria: 'Outros' };
 const report = { ...input, id: 1, status: 'aprovada', resolucaoStatus: 'aberta' };
+
+test('normaliza decimais PostgreSQL sem arredondar e omite pares inválidos em registros antigos', () => {
+  expect(parseReport({ ...report, latitude: '-23.6123456', longitude: '-46.9876543' })).toMatchObject({ latitude: -23.6123456, longitude: -46.9876543 });
+  expect(parseReport({ ...report, latitude: '0', longitude: '0' })).toMatchObject({ latitude: 0, longitude: 0 });
+  for (const pair of [[null, null], ['', ''], [true, 0], [12, null], [91, 0]]) {
+    const parsed = parseReport({ ...report, latitude: pair[0], longitude: pair[1] });
+    expect(parsed.latitude).toBeUndefined(); expect(parsed.longitude).toBeUndefined();
+  }
+});
 afterEach(() => mock.reset());
 afterAll(() => mock.restore());
 test('avatar usa upload multipart no campo avatar', async () => {

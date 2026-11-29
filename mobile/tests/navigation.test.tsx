@@ -109,8 +109,8 @@ test('cinco destinos autenticados reutilizam feed e lista; voltar do formulário
 test.each([false, true])('mapa e detalhes são acessíveis com autenticação=%s, sem expor Minhas ao visitante', async (authenticated) => {
   context = { ...context, user: authenticated ? user : null };
   render(<RootNavigator />);
-  await screen.findByLabelText('Aba Mapa');
-  fireEvent.press(screen.getByLabelText('Aba Mapa'));
+  await screen.findByLabelText('Aba Comunidade');
+  fireEvent.press(screen.getByLabelText('Aba Comunidade'));
   await screen.findByText('Mapa comunitário');
   fireEvent.press(screen.getByRole('button', { name: 'Abrir ocorrência do mapa' }));
   await screen.findByText('Detalhe existente');

@@ -23,6 +23,13 @@ jest.mock('expo-file-system', () => {
   return { File, Directory, Paths: { document: 'file://documents' } };
 });
 const content = { input: { titulo: 'Buraco', descricao: 'Descrição', localizacao: 'Rua', bairro: '', categoria: 'Outros' }, latitude: '', longitude: '', photos: [] };
+
+test('guarda endereço associado às coordenadas para detectar divergência após reabrir', async () => {
+  const store = await openDraftStore('gps-draft', 1);
+  await store.save({ ...content, input: { ...content.input, localizacao: 'Outra rua' }, latitude: '-23.6123456', longitude: '-46.9876543', locationAddress: 'Rua original' });
+  const loaded = await (await openDraftStore('gps-draft', 1)).load();
+  expect(loaded?.draft).toMatchObject({ locationAddress: 'Rua original', latitude: '-23.6123456', input: { localizacao: 'Outra rua' } });
+});
 test('rascunho sobrevive à reabertura e fica isolado por conta e API', async () => {
   const store = await openDraftStore('api-a', 1); await store.save(content);
   expect((await (await openDraftStore('api-a', 1)).load())?.draft.input.titulo).toBe('Buraco');

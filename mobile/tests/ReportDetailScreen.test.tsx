@@ -29,7 +29,6 @@ test('outro autor não recebe ação de correção', async () => {
   expect(screen.queryByRole('button', { name: 'Corrigir e reenviar' })).toBeNull();
 });
 jest.mock('../src/components/ReportImages', () => ({ ReportImages: () => null }));
-jest.mock('../src/components/ReportMap', () => ({ ReportMap: () => null }));
 jest.mock('../src/components/ReportComments', () => ({ ReportComments: () => null }));
 jest.mock('../src/components/ReportLikes', () => ({ ReportLikes: () => null }));
 jest.mock('../src/components/ReportSharing', () => ({ ReportSharing: () => null }));
@@ -58,7 +57,8 @@ test('pendente destaca moderação sem apresentar atendimento como concluído', 
   expect(screen.getByLabelText('Etapa 3 de 4: Atendimento, ainda não alcançada')).toBeTruthy();
   expect(screen.getByText('Sem fotos anexadas.')).toBeTruthy();
   expect(screen.getByText('Rua A · Centro')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Ver localização no mapa' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Ver localização no mapa' })).toBeTruthy();
+  expect(screen.getByText(/A busca pelo endereço pode mostrar uma localização aproximada/)).toBeTruthy();
   await screen.findByText('Nenhuma alteração registrada.');
 });
 

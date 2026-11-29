@@ -44,8 +44,8 @@ class DenunciaService {
       localizacao: localizacao.trim(),
       bairro: bairro?.trim() || null,
       categoria,
-      latitude: latitude === '' ? null : latitude,
-      longitude: longitude === '' ? null : longitude,
+      latitude: latitude == null || String(latitude).trim() === '' ? null : Number(latitude),
+      longitude: longitude == null || String(longitude).trim() === '' ? null : Number(longitude),
       imageUrl: imageUrl || null,
       imageUrls,
       userId,
@@ -266,6 +266,7 @@ class DenunciaService {
       )) {
         dadosAtualizados[coordinate] = null;
       }
+      else if (coordinate in dadosAtualizados) dadosAtualizados[coordinate] = Number(dadosAtualizados[coordinate]);
     }
     if ('bairro' in dadosAtualizados) dadosAtualizados.bairro = dadosAtualizados.bairro?.trim() || null;
     if (dadosAtualizados.imageUrls && (!Array.isArray(dadosAtualizados.imageUrls) || dadosAtualizados.imageUrls.length > 4)) throw new AppError('Envie no máximo 4 imagens.', 400, 'IMAGE_LIMIT');

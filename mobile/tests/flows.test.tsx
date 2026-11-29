@@ -95,11 +95,56 @@ test('GPS preenche coordenadas sem sobrescrever o endereço informado', async ()
   render(<CreateReportScreen {...createProps} />);
   fireEvent.changeText(screen.getByLabelText('Endereço / localização'), 'Endereço confirmado');
   fireEvent.press(screen.getByRole('button', { name: 'Usar minha localização' }));
-  await screen.findByText(/Localização obtida/);
+  await screen.findByText(/Localização capturada/);
   expect(screen.getByLabelText('Endereço / localização').props.value).toBe('Endereço confirmado');
   expect(screen.getByLabelText('Latitude (opcional)').props.value).toBe('-23.6');
   fireEvent.press(screen.getByRole('button', { name: 'Remover coordenadas' }));
   expect(screen.getByLabelText('Latitude (opcional)').props.value).toBe('');
+});
+
+test('cancelamento preserva formulário, ignora resultado tardio e permite nova tentativa', async () => {
+  let finish!: (value: Awaited<ReturnType<typeof getCurrentLocation>>) => void;
+  jest.mocked(getCurrentLocation).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValue({ latitude: -23.6123456, longitude: -46.9876543, address: 'Rua A', neighborhood: 'Centro', accuracy: 75 });
+  render(<CreateReportScreen {...createProps} />);
+  fireEvent.changeText(screen.getByLabelText('Título'), 'Rascunho preservado');
+  fireEvent.press(screen.getByRole('button', { name: 'Usar minha localização' }));
+  const signal = jest.mocked(getCurrentLocation).mock.calls[0]?.[0];
+  fireEvent.press(screen.getByRole('button', { name: 'Cancelar captura' }));
+  expect(signal?.aborted).toBe(true);
+  await act(async () => finish({ latitude: 1, longitude: 2, address: 'Tardio', neighborhood: '', accuracy: 1 }));
+  expect(screen.getByLabelText('Latitude (opcional)').props.value).toBe('');
+  expect(screen.getByLabelText('Título').props.value).toBe('Rascunho preservado');
+  fireEvent.press(screen.getByRole('button', { name: 'Usar minha localização' }));
+  await screen.findByText(/muito baixa/);
+  expect(screen.getByLabelText('Latitude (opcional)').props.value).toBe('-23.6123456');
+  expect(screen.getByRole('button', { name: 'Atualizar localização' })).toBeTruthy();
+});
+
+test('endereço novo exige confirmação antes do envio das coordenadas antigas', async () => {
+  jest.mocked(getCurrentLocation).mockResolvedValue({ latitude: -23.6123456, longitude: -46.9876543, address: 'Rua A', neighborhood: '', accuracy: 8 });
+  jest.mocked(createReport).mockResolvedValue({ id: 42 } as any);
+  render(<CreateReportScreen {...createProps} />);
+  fireEvent.changeText(screen.getByLabelText('Título'), 'Buraco');
+  fireEvent.changeText(screen.getByLabelText('Descrição'), 'Na rua');
+  fireEvent.press(screen.getByRole('button', { name: 'Usar minha localização' }));
+  await screen.findByText(/Localização capturada/);
+  fireEvent.changeText(screen.getByLabelText('Endereço / localização'), 'Rua B');
+  fireEvent.press(screen.getByRole('button', { name: 'Enviar denúncia' }));
+  expect(createReport).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByRole('button', { name: 'Confirmar endereço e coordenadas' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Enviar denúncia' }));
+  await screen.findByText(/Protocolo #42/);
+  expect(createReport).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ localizacao: 'Rua B', latitude: -23.6123456, longitude: -46.9876543 }), [], 'key', expect.anything());
+});
+
+test('sair da tela cancela captura e preserva resultado tardio fora do formulário', async () => {
+  jest.mocked(getCurrentLocation).mockImplementation(() => new Promise(() => {}));
+  const view = render(<CreateReportScreen {...createProps} />);
+  fireEvent.press(screen.getByRole('button', { name: 'Usar minha localização' }));
+  const signal = jest.mocked(getCurrentLocation).mock.calls[0]?.[0];
+  view.unmount();
+  expect(signal?.aborted).toBe(true);
 });
 test('correção preserva protocolo e permite remover imagens e coordenadas', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});

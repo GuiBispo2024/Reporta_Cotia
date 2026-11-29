@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { ActivityIndicator, Linking, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
@@ -11,7 +11,7 @@ import { toApiError } from '../utils/ApiError';
 import { theme } from '../theme';
 import { resolutionLabels } from './ReportsScreen';
 import { ReportImages } from '../components/ReportImages';
-import { ReportMap } from '../components/ReportMap';
+import { LocationCard } from '../components/LocationCard';
 import { ReportComments } from '../components/ReportComments';
 import { ReportLikes } from '../components/ReportLikes';
 import { ReportSharing } from '../components/ReportSharing';
@@ -20,7 +20,6 @@ import { Surface } from '../components/Surface';
 import { ReportStatus } from '../components/ReportStatus';
 import { ReportProgress } from '../components/ReportProgress';
 import { Icon, type IconName } from '../components/Icon';
-import { publicAddress } from '../utils/publicAddress';
 
 function SectionTitle({ title, icon }: { title: string; icon: IconName }) {
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -45,7 +44,6 @@ export function ReportDetailScreen({ route, navigation }: NativeStackScreenProps
   const [historyError, setHistoryError] = useState('');
   const [historyAttempt, setHistoryAttempt] = useState(0);
   const [fullHistory, setFullHistory] = useState(false);
-  const [mapError, setMapError] = useState('');
   const labels: Record<string, string> = { ...resolutionLabels, pendente: 'Pendente', aprovada: 'Aprovada', rejeitada: 'Rejeitada' };
   useEffect(() => {
     if (!report) return;
@@ -57,14 +55,13 @@ export function ReportDetailScreen({ route, navigation }: NativeStackScreenProps
     return () => controller.abort();
   }, [client, route.params.id, report, historyAttempt]);
   useFocusEffect(useCallback(() => {
-    const controller = new AbortController(); setError(''); setReport(null); setHistory(null); setHistoryError(''); setMapError(''); setFullHistory(false);
+    const controller = new AbortController(); setError(''); setReport(null); setHistory(null); setHistoryError(''); setFullHistory(false);
     void getReport(client, route.params.id, controller.signal).then(
       (data) => { if (!controller.signal.aborted) setReport(data); },
       (reason: unknown) => { if (!controller.signal.aborted) setError(toApiError(reason).message); },
     );
     return () => controller.abort();
   }, [client, route.params.id, attempt]));
-  const hasCoordinates = report?.latitude != null && report.longitude != null && Number.isFinite(Number(report.latitude)) && Number.isFinite(Number(report.longitude)) && Math.abs(Number(report.latitude)) <= 90 && Math.abs(Number(report.longitude)) <= 180;
   const hasPhotos = !!report?.imageUrl || !!report?.imageUrls?.length;
   return <Screen>{error ? <Surface>
     <SectionTitle title="Não foi possível abrir a denúncia" icon="exclamation-triangle" />
@@ -100,13 +97,7 @@ export function ReportDetailScreen({ route, navigation }: NativeStackScreenProps
     {hasPhotos && <Surface><ReportImages report={report} /><Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>Toque em uma foto para ampliar. Deslize para ver as demais.</Text></Surface>}
     <Surface>
       <SectionTitle title="Onde aconteceu" icon="geo-alt-fill" />
-      <Text selectable style={theme.typography.body}>{publicAddress(report.localizacao)}{report.bairro ? ` · ${report.bairro}` : ''}</Text>
-      <ReportMap report={report} showTitle={false} />
-      {hasCoordinates && <>
-        <Text selectable style={{ ...theme.typography.caption, color: theme.colors.muted }}>Coordenadas: {report.latitude}, {report.longitude}</Text>
-        <Button icon="geo-alt-fill" title="Ver localização no mapa" onPress={() => { setMapError(''); void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${report.latitude},${report.longitude}`)}`).catch(() => setMapError('Não foi possível abrir o mapa.')); }} />
-        {!!mapError && <Text accessibilityRole="alert" style={{ color: theme.colors.danger }}>{mapError}</Text>}
-      </>}
+      <LocationCard location={report} />
     </Surface>
     <Surface>
       <SectionTitle title="Histórico de acompanhamento" icon="clock" />

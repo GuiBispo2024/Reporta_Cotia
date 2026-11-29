@@ -40,7 +40,7 @@ export function useReportDraft(api: string, userId: number, content: DraftConten
     if (!ready) return;
     const timer = setTimeout(() => void save(), 500);
     return () => clearTimeout(timer);
-  }, [content.input, content.photos, content.latitude, content.longitude, content.removeImages, ready]);
+  }, [content.input, content.photos, content.latitude, content.longitude, content.locationAddress, content.removeImages, ready]);
   async function discard(completed = false) {
     stopped.current = completed;
     await store.current?.discard();

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Keyboard, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button } from '../components/Button';
@@ -10,7 +10,9 @@ import { categories, createReport, getReport, getSubmission, updateReport, type 
 import { ApiError, toApiError } from '../utils/ApiError';
 import { theme } from '../theme';
 import { selectPhotos, type ReportPhoto } from '../services/photoService';
-import { getCurrentLocation, parseCoordinates } from '../services/locationService';
+import { accuracyDescription, getCurrentLocation, parseCoordinates } from '../services/locationService';
+import { validCoordinates } from '../utils/coordinates';
+import { LocationCard } from '../components/LocationCard';
 import { useReportDraft } from '../services/useReportDraft';
 import { ReportImages } from '../components/ReportImages';
 import { UploadProgress } from '../components/UploadProgress';
@@ -23,6 +25,7 @@ export function CreateReportScreen({ navigation, initialReport }: { navigation: 
   const { client, user } = useAuth();
   const initialInput = { titulo: initialReport?.titulo ?? '', descricao: initialReport?.descricao ?? '', localizacao: initialReport?.localizacao ?? '', bairro: initialReport?.bairro ?? '', categoria: initialReport?.categoria ?? 'Outros' };
   const [input, setInput] = useState<ReportInput>(initialInput);
+  const inputRef = useRef(input); inputRef.current = input;
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof ReportInput, string>>>({});
   const [busy, setBusy] = useState(false);
@@ -38,22 +41,37 @@ export function CreateReportScreen({ navigation, initialReport }: { navigation: 
   const [removeImages, setRemoveImages] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locationNotice, setLocationNotice] = useState('');
+  const [locationAddress, setLocationAddress] = useState(initialInput.localizacao);
+  const locationOperation = useRef<AbortController | null>(null);
   const locatingRef = useRef(false);
-  const draft = useReportDraft(client.defaults?.baseURL ?? '', user?.id ?? 0, { input, photos, latitude, longitude, removeImages }, (saved) => {
+  useEffect(() => () => { locationOperation.current?.abort(); }, []);
+  const coordinates = validCoordinates(latitude.trim().replace(',', '.'), longitude.trim().replace(',', '.'));
+  const normalizeAddress = (value: string) => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+  const locationMismatch = !!coordinates && normalizeAddress(input.localizacao) !== normalizeAddress(locationAddress);
+  const draft = useReportDraft(client.defaults?.baseURL ?? '', user?.id ?? 0, { input, photos, latitude, longitude, removeImages, locationAddress }, (saved) => {
     setInput(saved.input); setPhotos(saved.photos); setLatitude(saved.latitude); setLongitude(saved.longitude); setRemoveImages(saved.removeImages ?? false);
+    setLocationAddress(saved.locationAddress ?? saved.input.localizacao);
   }, initialReport ? `report-${initialReport.id}` : 'new');
   const locked = busy || !draft.ready || !!draft.submissionKey;
   async function locate() {
-    if (locatingRef.current || busy || picking.current) return;
+    if (locatingRef.current || locked || picking.current) return;
+    const controller = new AbortController(); locationOperation.current = controller;
     locatingRef.current = true; setLocating(true); setError(''); setLocationNotice('');
     try {
-      const position = await getCurrentLocation();
+      const position = await getCurrentLocation(controller.signal);
+      if (controller.signal.aborted) return;
       setLatitude(String(position.latitude)); setLongitude(String(position.longitude));
+      setLocationAddress(position.address.slice(0, 255));
       setInput((current) => ({ ...current, localizacao: current.localizacao || position.address.slice(0, 255), bairro: current.bairro || position.neighborhood.slice(0, 120) }));
-      setLocationNotice(`Localização obtida${position.accuracy != null ? ` (precisão aproximada de ${Math.round(position.accuracy)} m)` : ''}. Confira o endereço e ajuste as coordenadas se necessário.`);
-    } catch (reason) { setError(toApiError(reason).message); }
-    finally { locatingRef.current = false; setLocating(false); }
+      setLocationNotice(`Localização capturada. ${accuracyDescription(position.accuracy)}${position.approximatePermission ? ' O celular autorizou somente localização aproximada; você pode permitir localização precisa nas configurações.' : ''}`);
+    } catch (reason) { if (!controller.signal.aborted) setLocationNotice(toApiError(reason).message); }
+    finally { if (!controller.signal.aborted) { locationOperation.current = null; locatingRef.current = false; setLocating(false); } }
   }
+  function cancelLocation() {
+    locationOperation.current?.abort(); locationOperation.current = null; locatingRef.current = false; setLocating(false);
+    setLocationNotice('Captura cancelada. Os dados anteriores foram mantidos.');
+  }
+  function removeLocation() { setLatitude(''); setLongitude(''); setLocationAddress(inputRef.current.localizacao); setLocationNotice(''); }
   async function pick(source: 'camera' | 'library') {
     if (picking.current || busy || locatingRef.current) return;
     picking.current = true; setSelecting(true); setError('');
@@ -73,11 +91,13 @@ export function CreateReportScreen({ navigation, initialReport }: { navigation: 
       await draft.discard();
       setInput(initialInput); setPhotos([]); setLatitude(initialReport?.latitude != null ? String(initialReport.latitude) : '');
       setLongitude(initialReport?.longitude != null ? String(initialReport.longitude) : ''); setRemoveImages(false); setFieldErrors({}); setLocationNotice('');
+      setLocationAddress(initialInput.localizacao);
     } catch { setError('Não foi possível descartar o rascunho. Seus dados foram mantidos; tente novamente.'); }
     finally { submitting.current = false; setBusy(false); }
   }
   async function submit() {
     if (!draft.ready || submitting.current || picking.current || locatingRef.current || !canCreate) return;
+    if (locationMismatch && !draft.submissionKey) { setError('O endereço mudou. Confirme se as coordenadas ainda correspondem ao local ou atualize/remova a localização.'); return; }
     if (![input.titulo, input.descricao, input.localizacao].every((value) => value.trim())) {
       setFieldErrors({ titulo: input.titulo.trim() ? undefined : 'Informe um título.', descricao: input.descricao.trim() ? undefined : 'Descreva o problema.', localizacao: input.localizacao.trim() ? undefined : 'Informe o endereço do problema.' });
       setError('Preencha título, descrição e endereço.'); return;
@@ -145,11 +165,18 @@ export function CreateReportScreen({ navigation, initialReport }: { navigation: 
     <Field icon="geo-alt-fill" label="Endereço / localização" value={input.localizacao} onChangeText={field('localizacao')} error={fieldErrors.localizacao} hint="Obrigatório. Confira o endereço antes de enviar." maxLength={255} editable={!locked} />
     <Field label="Bairro (opcional)" value={input.bairro} onChangeText={field('bairro')} maxLength={120} editable={!locked} />
     <Text style={styles.body}>Na consulta pública, o endereço é ocultado e a localização aparece aproximada. Você e a moderação autorizada mantêm acesso aos dados exatos.</Text>
-    <Button icon="geo-alt-fill" title="Usar minha localização" loading={locating} disabled={locked || selecting} onPress={() => void locate()} />
+    <Button icon="geo-alt-fill" title={coordinates ? 'Atualizar localização' : 'Usar minha localização'} loading={locating} disabled={locked || selecting} onPress={() => void locate()} />
+    {locating && <Button title="Cancelar captura" onPress={cancelLocation} />}
     {!!locationNotice && <Text accessibilityRole="alert" style={styles.body}>{locationNotice}</Text>}
-    <Field label="Latitude (opcional)" value={latitude} onChangeText={setLatitude} maxLength={24} editable={!locked && !locating} autoCapitalize="none" />
-    <Field label="Longitude (opcional)" value={longitude} onChangeText={setLongitude} maxLength={24} editable={!locked && !locating} autoCapitalize="none" />
-    <Button title="Remover coordenadas" disabled={locked || locating || (!latitude && !longitude)} onPress={() => { setLatitude(''); setLongitude(''); setLocationNotice(''); }} />
+    {coordinates && !!locationAddress && locationNotice.startsWith('Localização capturada.') && <Text style={styles.body}>Endereço identificado: {locationAddress}</Text>}
+    {locationMismatch && <View style={{ gap: 8 }}>
+      <Text accessibilityRole="alert" style={{ ...styles.body, color: theme.colors.warning }}>Confira o local: o endereço informado pode não corresponder às coordenadas. Atualize a localização, remova as coordenadas ou confirme abaixo.</Text>
+      <Button title="Confirmar endereço e coordenadas" disabled={locked || locating} onPress={() => setLocationAddress(input.localizacao)} />
+    </View>}
+    <Field label="Latitude (opcional)" value={latitude} onChangeText={value => { setLatitude(value); setLocationNotice('Coordenadas editadas manualmente. Confira o local.'); }} maxLength={24} editable={!locked && !locating} autoCapitalize="none" />
+    <Field label="Longitude (opcional)" value={longitude} onChangeText={value => { setLongitude(value); setLocationNotice('Coordenadas editadas manualmente. Confira o local.'); }} maxLength={24} editable={!locked && !locating} autoCapitalize="none" />
+    <Button title="Remover coordenadas" disabled={locked || locating || (!latitude && !longitude)} onPress={removeLocation} />
+    {coordinates && <LocationCard location={{ ...coordinates }} />}
     </Surface>
     <Surface>
     <Choices label="Categoria" value={input.categoria} options={categories.map(value => ({ value, label: value }))} disabled={locked} onChange={field('categoria')} />

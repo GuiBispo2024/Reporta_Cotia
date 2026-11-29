@@ -19,7 +19,7 @@
     "assets:sync": "node scripts/sync-design-assets.cjs",
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand",
-    "test:config": "node --test tests/environment.test.cjs tests/maps-config.test.cjs",
+    "test:config": "node --test tests/environment.test.cjs tests/location-config.test.cjs",
     "check": "npm run typecheck && npm run test:config && npm test",
     "export": "node scripts/expo.cjs development export --platform all",
     "smoke:api": "node scripts/smoke-api.cjs"
@@ -47,7 +47,6 @@
     "expo-system-ui": "~57.0.4",
     "react": "19.2.3",
     "react-native": "0.86.3",
-    "react-native-maps": "1.27.2",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
     "react-native-svg": "15.15.4"

@@ -1,6 +1,7 @@
 import type { AxiosInstance, AxiosProgressEvent } from 'axios';
 export type ReportTransfer = { onUploadProgress?: (event: AxiosProgressEvent) => void };
 import { ApiError } from '../utils/ApiError';
+import { validCoordinates } from '../utils/coordinates';
 import type { ReportPhoto } from './photoService';
 
 export const categories = ['Buraco e pavimentação', 'Iluminação pública', 'Limpeza urbana', 'Saneamento',
@@ -28,7 +29,8 @@ export function parseReport(data: unknown): Report {
     || (value.likedByMe != null && typeof value.likedByMe !== 'boolean')) {
     throw new ApiError('Resposta de denúncia inválida. Tente novamente.', 'INVALID_RESPONSE');
   }
-  return { ...value, bairro: value.bairro ?? '', categoria: value.categoria ?? 'Outros' } as Report;
+  const coords = validCoordinates(value.latitude, value.longitude);
+  return { ...value, latitude: coords?.latitude, longitude: coords?.longitude, bairro: value.bairro ?? '', categoria: value.categoria ?? 'Outros' } as Report;
 }
 export async function listReports(client: AxiosInstance, page: number, title: string, signal?: AbortSignal, filters: ReportFilters = {}): Promise<ReportPage> {
   const { data } = await client.get('denuncia', { params: { page, limit: 12, titulo: title.trim(), ...filters }, signal });

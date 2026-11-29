@@ -33,10 +33,15 @@ function validateDenuncia(data, { partial = false } = {}) {
     throw new AppError('Categoria inválida.', 400, 'VALIDATION_ERROR');
   }
 
+  const hasCoordinate = value => value !== undefined && value !== null && !(typeof value === 'string' && !value.trim());
+  if (hasCoordinate(data.latitude) !== hasCoordinate(data.longitude)
+    || (partial && (('latitude' in data) !== ('longitude' in data)))) {
+    throw new AppError('Informe latitude e longitude juntas, ou remova ambas.', 400, 'VALIDATION_ERROR');
+  }
   for (const key of ['latitude', 'longitude']) {
-    if (data[key] !== undefined && data[key] !== null && data[key] !== '') {
+    if (hasCoordinate(data[key])) {
       const value = Number(data[key]);
-      if (!Number.isFinite(value)) {
+      if (!['number', 'string'].includes(typeof data[key]) || (typeof data[key] === 'string' && !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(data[key].trim())) || !Number.isFinite(value)) {
         throw new AppError(`${key} deve ser um número válido.`, 400, 'VALIDATION_ERROR');
       }
       if (key === 'latitude' && (value < -90 || value > 90)) {

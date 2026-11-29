@@ -16,7 +16,7 @@ function ReportTab({ navigation, route }: BottomTabScreenProps<MainTabParamList,
   return <ReportsScreen navigation={navigation.getParent<NativeStackNavigationProp<RootStackParamList>>()}
     route={{ name: route.name }} />;
 }
-function MapTab({ navigation }: BottomTabScreenProps<MainTabParamList, 'Map'>) {
+function CommunityTab({ navigation }: BottomTabScreenProps<MainTabParamList, 'Community'>) {
   return <CommunityScreen navigation={navigation.getParent<NativeStackNavigationProp<RootStackParamList>>()} />;
 }
 // The action is intercepted before a tab can be selected. The form remains in the root stack.
@@ -32,10 +32,10 @@ export function MainTabs({ onDenounce }: { onDenounce: () => void }) {
     tabBarStyle: { backgroundColor: theme.colors.surface, borderTopColor: theme.colors.border, height: Math.max(56, 32 + 20 * fontScale) + insets.bottom, paddingBottom: insets.bottom },
     tabBarHideOnKeyboard: true,
     tabBarItemStyle: { paddingVertical: 4, minHeight: 52 }, tabBarActiveBackgroundColor: theme.colors.tint,
-    tabBarIcon: ({ color, focused }) => <Icon name={route.name === 'Map' ? 'geo-alt-fill' : route.name === 'Denounce' ? 'plus-lg' : route.name === 'Reports' ? focused ? 'house-fill' : 'house' : route.name === 'MyReports' ? 'clipboard2-check' : 'person-circle'} color={color} size={23} />,
+    tabBarIcon: ({ color, focused }) => <Icon name={route.name === 'Community' ? 'geo-alt-fill' : route.name === 'Denounce' ? 'plus-lg' : route.name === 'Reports' ? focused ? 'house-fill' : 'house' : route.name === 'MyReports' ? 'clipboard2-check' : 'person-circle'} color={color} size={23} />,
   })}>
     <Tabs.Screen name="Reports" component={ReportTab} options={{ title: 'Reporta Cotia', tabBarLabel: 'Início', tabBarAccessibilityLabel: 'Aba Início' }} />
-    <Tabs.Screen name="Map" component={MapTab} options={{ title: 'Mapa', tabBarAccessibilityLabel: 'Aba Mapa' }} />
+    <Tabs.Screen name="Community" component={CommunityTab} options={{ title: 'Comunidade', tabBarAccessibilityLabel: 'Aba Comunidade' }} />
     <Tabs.Screen name="Denounce" component={DenounceAction} listeners={{ tabPress: (event) => { event.preventDefault(); onDenounce(); } }}
       options={{ title: 'Denunciar', tabBarAccessibilityLabel: 'Denunciar', tabBarItemStyle: { backgroundColor: theme.colors.accent, borderRadius: theme.radius.sm, marginHorizontal: 4, paddingVertical: 4, minHeight: 52 }, tabBarInactiveTintColor: theme.colors.primaryDark }} />
     {user && <Tabs.Screen name="MyReports" component={ReportTab} options={{ title: 'Minhas denúncias', tabBarLabel: 'Minhas', tabBarAccessibilityLabel: 'Aba Minhas denúncias' }} />}
