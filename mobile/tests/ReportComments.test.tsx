@@ -4,7 +4,7 @@ import { ReportComments } from '../src/components/ReportComments';
 import { getComments, postComment, updateComment, type ReportComment } from '../src/services/commentService';
 import { ApiError } from '../src/utils/ApiError';
 jest.mock('../src/context/AuthContext', () => {
-  const client = {}; return { useAuth: () => ({ client, user: { id: 1 } }) };
+  const client = { defaults: { baseURL: 'https://api.example.org' } }; return { useAuth: () => ({ client, user: { id: 1 } }) };
 });
 jest.mock('../src/services/commentService', () => ({ getComments: jest.fn(), postComment: jest.fn(), deleteComment: jest.fn(), updateComment: jest.fn() }));
 const entry = { id: 1, userId: 2, comentario: 'Comentário existente', createdAt: '2026-10-15T12:00:00Z', username: 'Ana', replies: [] };
@@ -13,6 +13,17 @@ afterEach(() => jest.restoreAllMocks());
 
 const own = { ...entry, id: 2, userId: 1, comentario: 'Meu comentário' };
 const pageWith = (comments: ReportComment[] = [own]) => ({ comments, totalComments: comments.length, page: 1, totalPages: 1 });
+test('mostra foto antes do nome, inclusive nas respostas, e usa avatar quando a imagem falha', async () => {
+  jest.mocked(getComments).mockResolvedValue(pageWith([{ ...entry, avatarUrl: 'https://example.org/ana.jpg', replies: [{ ...own, username: 'Bia' }] }]));
+  render(<ReportComments reportId={9} />);
+  const photo = await screen.findByLabelText('Foto de Ana');
+  expect(photo.props.source).toEqual({ uri: 'https://example.org/ana.jpg' });
+  fireEvent(photo, 'error');
+  expect(screen.queryByLabelText('Foto de Ana')).toBeNull();
+  expect(screen.getByLabelText('Avatar de Ana')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Ver respostas de Ana' }));
+  expect(screen.getByLabelText('Avatar de Bia')).toBeTruthy();
+});
 async function editOwn() {
   await screen.findByText('Meu comentário');
   fireEvent.press(screen.getByRole('button', { name: 'Opções do comentário #2' }));

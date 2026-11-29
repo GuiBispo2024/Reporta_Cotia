@@ -1,12 +1,14 @@
 import type { AxiosInstance } from 'axios';
 import { ApiError } from '../utils/ApiError';
-export type ReportComment = { id: number; comentario: string; userId: number; createdAt: string; username: string; replies: ReportComment[] };
+export type ReportComment = { id: number; comentario: string; userId: number; createdAt: string; username: string; avatarUrl?: string | null; replies: ReportComment[] };
 export type CommentPage = { comments: ReportComment[]; totalComments: number; page: number; totalPages: number };
 function parseComment(value: any, depth = 0): ReportComment {
   if (!value || !Number.isInteger(value.id) || !Number.isInteger(value.userId) || typeof value.comentario !== 'string'
     || typeof value.createdAt !== 'string' || depth > 20 || (value.Replies != null && !Array.isArray(value.Replies))) throw new ApiError('Resposta de comentários inválida.', 'INVALID_RESPONSE');
   return { id: value.id, comentario: value.comentario, userId: value.userId, createdAt: value.createdAt,
-    username: typeof value.User?.username === 'string' ? value.User.username : 'Usuário', replies: (value.Replies ?? []).map((reply: unknown) => parseComment(reply, depth + 1)) };
+    username: typeof value.User?.username === 'string' ? value.User.username : 'Usuário',
+    avatarUrl: typeof value.User?.avatarUrl === 'string' ? value.User.avatarUrl : null,
+    replies: (value.Replies ?? []).map((reply: unknown) => parseComment(reply, depth + 1)) };
 }
 export async function getComments(client: AxiosInstance, id: number, page: number, signal?: AbortSignal): Promise<CommentPage> {
   const { data } = await client.get(`denuncia/${id}/comentarios`, { params: { page, limit: 10, sort: 'newest' }, signal });

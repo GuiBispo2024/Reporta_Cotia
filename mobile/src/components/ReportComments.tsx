@@ -1,5 +1,5 @@
 import { Fragment, useContext, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Keyboard, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Keyboard, Pressable, Text, TextInput, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { getComments, postComment, deleteComment, updateComment, type ReportComment, type CommentPage } from '../services/commentService';
 import { toApiError } from '../utils/ApiError';
@@ -8,6 +8,19 @@ import { Field } from './Field';
 import { theme } from '../theme';
 import { Icon } from './Icon';
 import { SessionActivityContext } from '../context/SessionActivityContext';
+import { resolveImageUrl } from '../utils/imageUrl';
+
+function CommentAvatar({ item, apiBaseUrl }: { item: ReportComment; apiBaseUrl: string }) {
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const uri = item.avatarUrl ? resolveImageUrl(item.avatarUrl, apiBaseUrl, __DEV__) : null;
+  const size = 32;
+  return uri && uri !== failedUri
+    ? <Image source={{ uri }} accessibilityLabel={`Foto de ${item.username}`} resizeMode="cover"
+        onError={() => setFailedUri(uri)} style={{ width: size, height: size, borderRadius: size / 2 }} />
+    : <View accessible accessibilityLabel={`Avatar de ${item.username}`} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: theme.colors.tint, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ ...theme.typography.button, color: theme.colors.primaryDark }}>{Array.from(item.username.trim())[0]?.toLocaleUpperCase('pt-BR') || '?'}</Text>
+      </View>;
+}
 function findComment(items: ReportComment[], id: number): ReportComment | undefined {
   for (const item of items) {
     if (item.id === id) return item;
@@ -133,7 +146,11 @@ export function ReportComments({ reportId }: { reportId: number }) {
     </> : <Text>Entre na aba Conta para comentar.</Text>}</View>; }
   function comment(item: ReportComment, depth = 0): React.ReactNode {
     return <Fragment key={item.id}><View style={{ gap: 8, padding: 12, marginLeft: Math.min(depth, 2) * 8, borderLeftWidth: depth ? 2 : 0, borderColor: theme.colors.border }}>
-      <Text style={theme.typography.button}>{item.username}</Text><Text selectable style={{ ...theme.typography.body, color: theme.colors.text }}>{item.comentario}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <CommentAvatar item={item} apiBaseUrl={client.defaults?.baseURL ?? ''} />
+        <Text style={{ ...theme.typography.button, color: theme.colors.text, flex: 1, minWidth: 0 }}>{item.username}</Text>
+      </View>
+      <Text selectable style={{ ...theme.typography.body, color: theme.colors.text }}>{item.comentario}</Text>
       <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>{new Date(item.createdAt).toLocaleString('pt-BR')}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
         {!!user && <Pressable accessibilityRole="button" accessibilityLabel={`Responder a ${item.username}`} disabled={busy || !!editing}
