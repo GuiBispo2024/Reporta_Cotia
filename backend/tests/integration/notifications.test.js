@@ -44,6 +44,15 @@ describe('Push privado e outbox persistida', () => {
     expect(await PushDevice.findByPk(device.id)).not.toBeNull();
     await service.removeDevice(owner.id, device.id, 2); expect(await PushDevice.findByPk(device.id)).toBeNull();
   });
+  test('registro HTTP autenticado confirma aparelho sem expor token e preferências podem ser desativadas', async () => {
+    const response = await request(app).post('/notifications/devices').auth(owner.token, { type: 'bearer' }).send(input());
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ enabled: true, platform: 'android', version: 1 });
+    expect(response.body).not.toHaveProperty('expoPushToken');
+    const preference = await request(app).patch('/notifications/preferences').auth(owner.token, { type: 'bearer' }).send({ enabled: false });
+    expect(preference.status).toBe(200); expect(preference.body.enabled).toBe(false);
+    expect(preference.body.devices.every(item => !item.enabled)).toBe(true);
+  });
   test('troca de conta desativa instalação e cancela entrega antiga', async () => {
     await record('aprovada'); const stored = await PushDevice.findByPk(device.id);
     const moved = await service.register(other.id, other.sessionId, { installationId: stored.installationId, expoPushToken: stored.expoPushToken, platform: 'ios', consent: false });
@@ -125,5 +134,30 @@ describe('Push privado e outbox persistida', () => {
   test('provider real é bloqueado no ambiente de testes e worker é opt-in', async () => {
     await expect(new ExpoPushProvider().send([])).rejects.toThrow();
     expect(await runBatch({ enabled: false, provider })).toEqual({ enabled: false, processed: 0 }); expect(provider.send).not.toHaveBeenCalled();
+  });
+  test('receipt continua sendo consultado após logout ou remoção do aparelho sem novo envio', async () => {
+    await record('aprovada'); await work();
+    await service.removeDevice(owner.id, device.id, device.version);
+    await work(time + 15 * 60000);
+    expect(provider.send).toHaveBeenCalledTimes(1);
+    expect(provider.receipts).toHaveBeenCalledWith(['ticket-1']);
+    expect((await NotificationDelivery.findOne()).status).toBe('provider_confirmed');
+  });
+  test('receipt de token antigo não invalida vínculo rotacionado', async () => {
+    await record('aprovada'); await work();
+    const previous = await PushDevice.findByPk(device.id);
+    await service.register(owner.id, owner.sessionId, { installationId: previous.installationId, expoPushToken: input().expoPushToken, platform: 'android', consent: true });
+    provider.receipts.mockResolvedValue({ 'ticket-1': { status: 'error', code: 'DeviceNotRegistered' } });
+    await work(time + 15 * 60000);
+    expect((await PushDevice.findByPk(device.id)).enabled).toBe(true);
+    expect((await NotificationDelivery.findOne()).status).toBe('failed');
+    expect(provider.send).toHaveBeenCalledTimes(1);
+  });
+  test.each(['InvalidCredentials', 'MismatchSenderId'])('ticket %s falha sem repetição ou vazamento de credencial', async code => {
+    await record('aprovada'); provider.send.mockResolvedValue([{ status: 'error', code }]);
+    await work(); await work(time + 3600000);
+    expect((await NotificationDelivery.findOne()).lastError).toBe(code);
+    expect(provider.send).toHaveBeenCalledTimes(1);
+    expect((await PushDevice.findByPk(device.id)).enabled).toBe(true);
   });
 });

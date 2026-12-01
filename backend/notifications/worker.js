@@ -31,7 +31,7 @@ async function claim(row, status, claimedStatus, now) {
 }
 async function finish(row, leaseId, values, log) {
   const [changed] = await NotificationDelivery.update({ ...values, leaseId: null, leaseUntil: null }, { where: { id: row.id, leaseId } });
-  if (changed) log({ component: 'push-worker', deliveryId: row.id, eventId: row.notificationEventId, status: values.status, errorCode: values.lastError || null });
+  if (changed) log({ component: 'push-worker', deliveryId: row.id, eventId: row.notificationEventId, status: values.status, errorCode: values.lastError || null, timestamp: new Date().toISOString() });
 }
 async function invalidate(device) {
   await PushDevice.update({ enabled: false, version: device.version + 1 }, { where: { id: device.id, version: device.version } });
@@ -51,8 +51,8 @@ async function runBatch({ enabled = process.env.PUSH_DELIVERY_ENABLED === 'true'
     const leaseId = await claim(row, row.status, sending ? 'claimed' : 'checking', now);
     if (!leaseId) continue;
     processed++;
-    const target = await recipient(row, now);
-    if (!target) { await finish(row, leaseId, { status: 'canceled', lastError: 'RECIPIENT_INACTIVE' }, log); continue; }
+    const target = sending ? await recipient(row, now) : null;
+    if (sending && !target) { await finish(row, leaseId, { status: 'canceled', lastError: 'RECIPIENT_INACTIVE' }, log); continue; }
     if (sending) {
       if (row.attempts >= MAX_ATTEMPTS) { await finish(row, leaseId, { status: 'failed', lastError: 'ATTEMPTS_EXHAUSTED' }, log); continue; }
       const [owned] = await NotificationDelivery.update({ status: 'sending', attempts: row.attempts + 1 }, { where: { id: row.id, status: 'claimed', leaseId } });
@@ -83,7 +83,10 @@ async function runBatch({ enabled = process.env.PUSH_DELIVERY_ENABLED === 'true'
         const receipt = (await provider.receipts([row.ticketId]))[row.ticketId];
         if (receipt?.status === 'ok') await finish(row, leaseId, { status: 'provider_confirmed', receiptAttempts: attempts, providerConfirmedAt: new Date(now), lastError: null }, log);
         else if (receipt?.status === 'error') {
-          if (receipt.code === 'DeviceNotRegistered') await invalidate(target.device);
+          if (receipt.code === 'DeviceNotRegistered' && row.pushDeviceId) {
+            const device = await PushDevice.findByPk(row.pushDeviceId);
+            if (device?.version === row.deviceVersion) await invalidate(device);
+          }
           await finish(row, leaseId, { status: 'failed', receiptAttempts: attempts, lastError: safeCode(receipt.code) }, log);
         } else throw new Error('Receipt pending');
       } catch {

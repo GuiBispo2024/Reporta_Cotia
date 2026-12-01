@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Report } from '../services/reportService';
 import { resolveImageUrl } from '../utils/imageUrl';
 import { theme } from '../theme';
 import { Icon } from './Icon';
 import { ReportStatus } from './ReportStatus';
 import { publicAddress } from '../utils/publicAddress';
+import { ManagedImage } from './ManagedImage';
 
 export function ReportCard({ report, apiBaseUrl, onPress }: { report: Report; apiBaseUrl: string; onPress: () => void }) {
   const [failed, setFailed] = useState(false);
@@ -13,7 +14,7 @@ export function ReportCard({ report, apiBaseUrl, onPress }: { report: Report; ap
   const uri = source ? resolveImageUrl(source, apiBaseUrl, __DEV__) : null;
   return <Pressable accessibilityRole="button" accessibilityLabel={`Ver denúncia: ${report.titulo}`} onPress={onPress} style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}>
     {uri && !failed && <View style={styles.cover} pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Image source={{ uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" onError={() => setFailed(true)} />
+      <ManagedImage uri={uri} style={{ width: '100%', height: '100%' }} resizeMode="cover" onError={() => setFailed(true)} />
     </View>}
     <View style={styles.body}>
       <View style={styles.top}><Text style={styles.category}>{report.categoria}</Text><ReportStatus status={report.status} resolution={report.resolucaoStatus} /></View>

@@ -1,10 +1,11 @@
 const fs = require('fs');
 const path = require('path');
 const { Sequelize } = require('sequelize');
+const { migrationTestUrl } = require('../../config/database');
 
 test('all migrations bootstrap an empty database and enforce unique likes', async () => {
   const db = process.env.MIGRATIONS_TEST_URL
-    ? new Sequelize(process.env.MIGRATIONS_TEST_URL, { logging: false })
+    ? new Sequelize(migrationTestUrl(process.env.MIGRATIONS_TEST_URL), { logging: false })
     : new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false });
   const qi = db.getQueryInterface();
   try {

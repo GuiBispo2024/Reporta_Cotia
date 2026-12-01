@@ -19,7 +19,7 @@
     "assets:sync": "node scripts/sync-design-assets.cjs",
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand",
-    "test:config": "node --test tests/environment.test.cjs tests/location-config.test.cjs",
+    "test:config": "node --test tests/environment.test.cjs tests/location-config.test.cjs tests/android-push-config.test.cjs",
     "check": "npm run typecheck && npm run test:config && npm test",
     "export": "node scripts/expo.cjs development export --platform all",
     "smoke:api": "node scripts/smoke-api.cjs"

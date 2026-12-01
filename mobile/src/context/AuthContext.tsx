@@ -8,11 +8,13 @@ import { login, getMe, parseSession, parseUser, type Session, type User, type Ac
 import { ApiError, toApiError } from '../utils/ApiError';
 import { SessionActivityContext } from './SessionActivityContext';
 import { detachPushOnLogout } from '../services/pushStorage';
+import { managedImagePath } from '../utils/imageUrl';
+import type { ImageURISource } from 'react-native';
 
 const IDLE_MS = 15 * 60 * 1000;
 type Auth = { user: User | null; sessionId?: string; client: AxiosInstance; restoring: boolean; notice: string;
   signIn: (email: string, password: string) => Promise<void>; signOut: () => Promise<void>;
-  updateAccount: (input: AccountUpdate) => Promise<void>; reloadProfile: () => Promise<void> };
+  updateAccount: (input: AccountUpdate) => Promise<void>; reloadProfile: () => Promise<void>; imageSource?: (uri: string) => Promise<ImageURISource> };
 const Context = createContext<Auth | null>(null);
 export function AuthProvider({ children }: PropsWithChildren) {
   const environment = useMemo(getEnvironment, []);
@@ -89,6 +91,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (force || Date.parse(current.current.expiresAt) <= Date.now() + 30000) await refresh();
     return current.current?.token ?? null;
   }
+  // Native Image needs headers; bind managed paths to this API before attaching a token.
+  // The stable callback reads the same session refs as the HTTP interceptors.
+  const imageSource = useMemo(() => async (uri: string): Promise<ImageURISource> => {
+    const path = managedImagePath(uri);
+    if (!path) return { uri };
+    const token = await access();
+    return { uri: `${environment.apiBaseUrl}/${path.slice(1)}`, cache: 'reload', headers: token ? { Authorization: `Bearer ${token}` } : {} };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [environment.apiBaseUrl]);
   async function flush(force = false) {
     if (accountChange.current || !current.current || !dirty.current || sending.current || (!force && Date.now() - lastSent.current < 30000)) return;
     sending.current = true;
@@ -230,7 +241,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (originalEpoch !== epoch.current || !current.current || user.id !== current.current.user.id) throw new ApiError('A sessão mudou.', 'SESSION_REVOKED', 401);
     commit({ ...current.current, user });
   }
-  return <Context.Provider value={{ user: session?.user ?? null, sessionId: session?.sessionId, client, restoring, notice, signIn, signOut: () => end(), updateAccount, reloadProfile }}>
+  return <Context.Provider value={{ user: session?.user ?? null, sessionId: session?.sessionId, client, restoring, notice, signIn, signOut: () => end(), updateAccount, reloadProfile, imageSource }}>
     <SessionActivityContext.Provider value={markActivity}><View style={{ flex: 1 }} onTouchStart={markActivity} onTouchMove={markActivity}>{children}</View></SessionActivityContext.Provider>
   </Context.Provider>;
 }

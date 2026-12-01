@@ -1,5 +1,13 @@
 # Reporta Cotia
 
+Configuração segura de banco: [integração PostgreSQL Neon](docs/neon/README.md), com TLS, pooling, diagnóstico somente de leitura e preparação para Azure App Service.
+
+Fila de denúncias: [auditoria e recuperação do Azure Queue Storage](docs/azure-queue-recovery/README.md), com origem Git, publisher, consumidor, testes e operação.
+
+Imagens privadas: [auditoria e operação do Azure Blob Storage](docs/azure-blob/README.md), com autorização, configuração, testes e homologação pendente.
+
+Preparação final: [auditoria de segurança e deploy](docs/security-deploy/README.md), com correções de dependências, encerramento controlado, inventário de imagens e requisitos do App Service.
+
 Plataforma web colaborativa para registrar, acompanhar e dar visibilidade a problemas urbanos de Cotia. Moradores podem publicar denúncias geolocalizadas, anexar imagens e interagir com outras publicações; moderadores acompanham o andamento e mantêm um histórico rastreável das alterações.
 
 ## Aplicação publicada

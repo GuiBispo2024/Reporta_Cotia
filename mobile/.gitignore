@@ -11,3 +11,6 @@ ios/
 *.p12
 *.mobileprovision
 npm-debug.log*
+google-services*.json
+*firebase-adminsdk*.json
+*service-account*.json

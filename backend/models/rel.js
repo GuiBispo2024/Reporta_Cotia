@@ -13,11 +13,11 @@ const UserRole = require('./Reporta_Cotia_Tables/UserRole')
 const RolePermission = require('./Reporta_Cotia_Tables/RolePermission')
 const UserRoleHistory = require('./Reporta_Cotia_Tables/UserRoleHistory')
 const BoardExportHistory = require('./Reporta_Cotia_Tables/BoardExportHistory')
-const analytics = require('./Analytics')
+const analytics = require('./Reporta_Cotia_Tables/Analytics')
 const AuthSession = require('./Reporta_Cotia_Tables/AuthSession')
 const SessionRefreshToken = require('./Reporta_Cotia_Tables/SessionRefreshToken')
 const ReportSubmission = require('./Reporta_Cotia_Tables/ReportSubmission')
-const notifications = require('./Notifications')
+const notifications = require('./Reporta_Cotia_Tables/Notifications')
 const { PushPreference, PushDevice, NotificationEvent, NotificationDelivery } = notifications
 User.hasOne(PushPreference, { foreignKey: 'userId', onDelete: 'CASCADE' })
 PushPreference.belongsTo(User, { foreignKey: 'userId' })
@@ -151,5 +151,5 @@ Permission.belongsToMany(Role, {
 module.exports = {
     sequelize, User, Denuncia, Comment, Like, Share, AuthSession, SessionRefreshToken, ReportSubmission,
     DenunciaHistorico, PasswordResetToken, PasswordResetHistorico,
-    Role, Permission, UserRole, RolePermission, UserRoleHistory, BoardExportHistory, ...analytics, ...notifications
+    Role, Permission, UserRole, RolePermission, UserRoleHistory, BoardExportHistory, ...analytics, ...notifications, ...require('./Queue')
 }

@@ -36,7 +36,7 @@ export function PushNotificationProvider({ children }: { children: ReactNode }) 
     const action = async () => {
       if (!owner || !current()) return;
       setBusy(true);
-      let stage: 'api' | 'native' | 'storage' = 'storage';
+      let stage: 'api' | 'native' | 'token' | 'storage' = 'storage';
       try {
         let binding = await loadPushBinding(); if (!current()) return;
         stage = 'api';
@@ -64,38 +64,65 @@ export function PushNotificationProvider({ children }: { children: ReactNode }) 
         }
         const prefs = await getPushPreferences(client, owner); if (!current()) return;
         setPreferences(prefs);
-        if (!supported) { setMessage('Esta versão do aplicativo não permite ativar notificações. Use a versão instalada do Reporta Cotia com suporte a notificações.'); return; }
+        if (!supported) { setMessage(Constants.executionEnvironment === 'storeClient'
+          ? 'Notificações remotas não estão disponíveis no Expo Go. Use o aplicativo instalado do Reporta Cotia.'
+          : typeof projectId !== 'string' || !pushUuid.test(projectId)
+            ? 'Esta instalação não possui um identificador Expo válido. Atualize o aplicativo após a configuração do projeto.'
+            : 'Esta versão do aplicativo não permite ativar notificações. Use a versão instalada do Reporta Cotia com suporte a notificações.'); return; }
         if (!consent && !(binding?.enabled && prefs.enabled)) { allowed.current = false; setEnabled(false); setMessage(''); return; }
         stage = 'native';
         const native = await sdk();
-        if (Platform.OS === 'android') await native.setNotificationChannelAsync('reports', { name: 'Atualizações de denúncias', importance: native.AndroidImportance.DEFAULT });
+        if (Platform.OS === 'android') {
+          await native.setNotificationChannelAsync('reports', { name: 'Atualizações de denúncias', importance: native.AndroidImportance.DEFAULT });
+          const channel = await native.getNotificationChannelAsync('reports');
+          if (channel?.importance === native.AndroidImportance.NONE) {
+            allowed.current = false; setEnabled(false);
+            if (binding) {
+              await savePushBinding({ ...binding, enabled: false, pendingRemoval: true });
+              await removePushDevice(client, binding.deviceId, binding.version, owner); await clearPushBinding(binding);
+            }
+            setMessage('O canal de atualizações está desativado no Android. Abra as configurações do celular para permitir notificações do Reporta Cotia.'); return;
+          }
+        }
         let permission = await native.getPermissionsAsync();
         if (consent && !permission.granted) permission = await native.requestPermissionsAsync();
         if (!current()) return;
         if (!(permission.granted || permission.ios?.status === native.IosAuthorizationStatus.PROVISIONAL)) {
           allowed.current = false; setEnabled(false);
-          if (binding) { await removePushDevice(client, binding.deviceId, binding.version, owner); await clearPushBinding(binding); }
+          if (binding) {
+            await savePushBinding({ ...binding, enabled: false, pendingRemoval: true });
+            await removePushDevice(client, binding.deviceId, binding.version, owner); await clearPushBinding(binding);
+          }
           setMessage('Permissão desativada. Você pode alterá-la nas configurações do aparelho.'); return;
         }
         const install = await installationId();
+        stage = 'token';
         const token = (await native.getExpoPushTokenAsync({ projectId })).data;
+        if (typeof token !== 'string' || !/^(?:ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$/.test(token)) throw new Error('EXPO_TOKEN_INVALID');
         if (!current()) return;
         stage = 'api';
         const device = await registerPushDevice(client, { installationId: install, expoPushToken: token, platform: Platform.OS as 'android' | 'ios', consent }, owner);
         const next: PushBinding = { apiBaseUrl: environment.apiBaseUrl, userId: owner, deviceId: device.id, version: device.version, installationId: install, expoPushToken: token, platform: device.platform, enabled: device.enabled, pendingRemoval: false };
         if (!current()) { await removePushDevice(client, device.id, device.version, owner).catch(() => {}); return; }
+        stage = 'storage';
         try { await savePushBinding(next); } catch (error) { await removePushDevice(client, device.id, device.version, owner).catch(() => {}); throw error; }
         if (!current()) return;
-        allowed.current = device.enabled; setEnabled(device.enabled);
+        stage = 'api';
         const updated = await getPushPreferences(client, owner);
-        if (current()) { setPreferences(updated); setMessage(device.enabled ? 'Notificações ativadas neste aparelho.' : 'Ative as notificações para esta conta.'); }
+        if (current()) {
+          const confirmed = device.enabled && updated.enabled && updated.devices.some(item => item.id === device.id && item.version === device.version && item.enabled);
+          allowed.current = confirmed; setEnabled(confirmed); setPreferences(updated);
+          setMessage(confirmed ? 'Notificações ativadas neste aparelho.' : 'Ative as notificações para esta conta.');
+        }
       } catch (reason) {
         if (current()) {
-          if (stage === 'native') {
+          allowed.current = false; setEnabled(false);
+          if (stage === 'native' || stage === 'token') {
             const detail = reason instanceof Error ? reason.message : '';
             setMessage(/firebase|fcm|google-services|default.*app/i.test(detail)
               ? 'Esta instalação ainda não está preparada para receber notificações. É necessário atualizar o aplicativo após a configuração do serviço de notificações.'
-              : 'Não foi possível ativar as notificações neste celular. Confira a permissão nas configurações e tente novamente.');
+              : stage === 'token' ? 'Não foi possível gerar o registro de notificações deste celular. Confira sua conexão e tente ativar novamente.'
+                : 'Não foi possível ativar as notificações neste celular. Confira a permissão nas configurações e tente novamente.');
           } else if (stage === 'storage') setMessage('Não foi possível salvar as preferências neste celular. Tente novamente.');
           else {
             const failure = toApiError(reason);

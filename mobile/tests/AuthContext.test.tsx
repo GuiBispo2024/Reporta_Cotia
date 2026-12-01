@@ -39,6 +39,18 @@ test('login persiste apenas refresh e logout remove a credencial mesmo offline',
   fireEvent.press(screen.getByRole('button', { name: 'Logout' })); await screen.findByText('Visitante');
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('reporta-refresh-development');
 });
+
+test('managed image headers are scoped to API, use current session and disappear on logout', async () => {
+  rawMock.onPost('users/login').reply(200, fixture('scoped-image-token')); rawMock.onPost('users/session/end').reply(204);
+  const hook = renderHook(() => useAuth(), { wrapper: AuthProvider });
+  await waitFor(() => expect(hook.result.current.restoring).toBe(false));
+  await act(async () => { await hook.result.current.signIn(user.email, '123456'); });
+  const scoped = await hook.result.current.imageSource!('https://untrusted.example/uploads/a.webp');
+  expect(scoped).toMatchObject({ uri: 'http://localhost:5000/uploads/a.webp', headers: { Authorization: 'Bearer scoped-image-token' }, cache: 'reload' });
+  expect(await hook.result.current.imageSource!('https://res.cloudinary.com/external.jpg')).toEqual({ uri: 'https://res.cloudinary.com/external.jpg' });
+  await act(async () => { await hook.result.current.signOut(); });
+  expect((await hook.result.current.imageSource!('/uploads/a.webp')).headers).toEqual({});
+});
 test('atualização sensível adota nova sessão e persiste somente a nova credencial refresh', async () => {
   rawMock.onPost('users/login').reply(200, fixture());
   const next = { ...fixture('new-access', 'b'.repeat(64)), sessionId: 'new-sid', user: { ...user, email: 'nova@example.org' } };

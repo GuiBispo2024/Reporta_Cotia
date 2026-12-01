@@ -1,4 +1,5 @@
 const DenunciaRepository = require('../repositories/DenunciaRepository');
+const queueEvents = require('../queue/events');
 const { DenunciaHistorico, User, sequelize } = require('../models/rel');
 const filterBadWords = require('../utils/filterBadWords');
 const AppError = require('../utils/AppError');
@@ -33,6 +34,7 @@ function protectCensorshipSources(result, requester) {
 
 class DenunciaService {
   static async create(data, user, { uploadedImages = false, transaction = null } = {}) {
+    if (queueEvents.enabled() && !transaction) return sequelize.transaction(tx => this.create(data, user, { uploadedImages, transaction: tx }));
     if (!uploadedImages && (data.imageUrl || data.imageUrls?.length)) throw new AppError('Use o upload de imagens.', 400, 'INVALID_IMAGE_REFERENCE');
     validateDenuncia(data);
     const { titulo, descricao, localizacao, bairro, categoria = 'Outros', latitude, longitude, imageUrl, imageUrls = [] } = data;
@@ -60,6 +62,11 @@ class DenunciaService {
       status: 'pendente',
       resolucaoStatus: 'aberta'
     }, transaction);
+
+    if (queueEvents.enabled()) {
+      const event = queueEvents.created(denuncia.id);
+      await require('../models/rel').DenunciaOutbox.create({ id: event.eventId, payload: event }, { transaction });
+    }
 
     const hasBadWord = hasBadWordTitulo || hasBadWordDescricao;
     return {

@@ -13,6 +13,8 @@ test('ambientes preservam GPS e plugins existentes sem mapas nativos', () => {
       assert.ok(!names.some(name => /ReportMaps|react-native-maps/.test(name)));
       assert.equal(config.extra.mapsAndroidConfigured, undefined);
       assert.ok(config.extra.eas.projectId);
+      assert.equal(config.android.package, `br.com.reportacotia.app${APP_ENV === 'production' ? '' : '.' + APP_ENV}`);
+      assert.equal(config.plugins.find(plugin => Array.isArray(plugin) && plugin[0] === 'expo-notifications')[1].defaultChannel, 'reports');
       assert.ok(config.scheme);
       const location = config.plugins.find(plugin => Array.isArray(plugin) && plugin[0] === 'expo-location')[1];
       assert.notEqual(location.isAndroidBackgroundLocationEnabled, true);

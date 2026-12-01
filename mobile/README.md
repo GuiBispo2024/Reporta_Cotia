@@ -1,5 +1,7 @@
 # Reporta Cotia Mobile — REP-27
 
+Operação e diagnóstico de push: [finalização das notificações](delivery/notifications-finalization/README.md), com evidências, Firebase/EAS, worker, APK e roteiro físico.
+
 Aplicativo Android/iOS em React Native 0.86, React 19.2, Expo SDK 57 e TypeScript estrito. Inclui cadastro, login, sessão segura, listas pública e pessoal com busca, acompanhamento e histórico, fotos e localização GPS com ajuste manual.
 
 ## Execução rápida

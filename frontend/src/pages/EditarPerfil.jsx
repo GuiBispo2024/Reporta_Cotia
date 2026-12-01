@@ -9,6 +9,7 @@ import userService from "../services/userService";
 import UserAvatar from '../components/UserAvatar';
 import { friendlyError } from '../utils/errorMessage';
 import AvatarCropper from '../components/AvatarCropper';
+import ManagedImage from '../components/ManagedImage';
 import { getPrimaryRoleLabel } from '../utils/accessControl';
 
 export default function EditarPerfil() {
@@ -88,7 +89,7 @@ export default function EditarPerfil() {
         <aside className="rc-profile-summary">
           {avatarPreview ? <div className="rc-profile-avatar-control">
             <button type="button" className="rc-profile-avatar-button" onClick={() => setShowAvatarActions(value => !value)} aria-expanded={showAvatarActions} aria-label="Abrir opções da foto de perfil">
-              <img className="rc-profile-avatar rc-avatar-image" src={avatarPreview} alt="Prévia da foto do perfil" onError={() => setAvatarPreview('')} />
+              <ManagedImage className="rc-profile-avatar rc-avatar-image" src={avatarPreview} alt="Prévia da foto do perfil" onError={() => setAvatarPreview('')} />
               <span><i aria-hidden="true" className="bi bi-pencil-fill" /></span>
             </button>
             {showAvatarActions && <div className="rc-profile-avatar-actions"><label className="btn btn-light btn-sm"><i aria-hidden="true" className="bi bi-camera me-2" />Alterar foto<input type="file" accept="image/*" onChange={escolherAvatar} /></label><button type="button" className="btn btn-light btn-sm" disabled={loading} onClick={removerAvatar}><i aria-hidden="true" className="bi bi-trash me-2" />Remover foto</button></div>}

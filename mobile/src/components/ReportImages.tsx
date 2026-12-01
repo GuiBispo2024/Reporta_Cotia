@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from './Button';
 import { getEnvironment } from '../config/environment';
@@ -7,6 +7,7 @@ import { resolveImageUrl } from '../utils/imageUrl';
 import type { Report } from '../services/reportService';
 import { theme } from '../theme';
 import { Icon } from './Icon';
+import { ManagedImage } from './ManagedImage';
 
 export function ReportImages({ report }: { report: Report }) {
   const environment = getEnvironment();
@@ -23,7 +24,7 @@ export function ReportImages({ report }: { report: Report }) {
     <ScrollView horizontal contentContainerStyle={{ gap: 12 }}>{urls.map((uri, index) => <Pressable key={uri} accessibilityRole="button" accessibilityLabel={`Ampliar foto ${index + 1}`}
       onPress={() => setSelected(uri)} style={{ width: photoWidth, gap: 8 }}>
       {failed.includes(uri) ? <View style={{ width: photoWidth, aspectRatio: 1.5, padding: 16, borderRadius: 12, backgroundColor: theme.colors.tint, alignItems: 'center', justifyContent: 'center', gap: 8 }}><Icon name="image" /><Text>Foto indisponível. Toque para tentar abrir.</Text></View>
-        : <Image source={{ uri }} accessibilityLabel={`Foto ${index + 1} da denúncia`} resizeMode="cover" style={{ width: photoWidth, aspectRatio: 1.5, borderRadius: 12 }} onError={() => setFailed((current) => [...current, uri])} />}
+        : <ManagedImage uri={uri} accessibilityLabel={`Foto ${index + 1} da denúncia`} resizeMode="cover" style={{ width: photoWidth, aspectRatio: 1.5, borderRadius: 12 }} onError={() => setFailed((current) => [...current, uri])} />}
       <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>Foto {index + 1} de {urls.length}</Text>
     </Pressable>)}</ScrollView>
     <Modal visible={selected !== null} onRequestClose={() => setSelected(null)} animationType="fade">
@@ -34,7 +35,7 @@ export function ReportImages({ report }: { report: Report }) {
             <Text accessibilityRole="alert">Não foi possível carregar esta foto.</Text>
             <Button title="Tentar carregar foto" onPress={() => { setFailed((current) => current.filter((uri) => uri !== selected)); setRetry((value) => value + 1); }} />
           </>}
-          <Image key={`${selected}-${retry}`} source={{ uri: selected }} accessibilityLabel="Foto ampliada da denúncia" resizeMode="contain" style={{ flex: 1 }}
+          <ManagedImage key={`${selected}-${retry}`} uri={selected} accessibilityLabel="Foto ampliada da denúncia" resizeMode="contain" style={{ flex: 1 }}
             onError={() => setFailed((current) => current.includes(selected) ? current : [...current, selected])} />
         </>}
       </View></SafeAreaView>

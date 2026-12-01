@@ -15,24 +15,34 @@
     "test:integration": "jest tests/integration",
     "test:all": "jest --coverage",
     "db:migrate": "npx sequelize-cli db:migrate",
-    "db:migrate:undo": "npx sequelize-cli db:migrate:undo"
+    "db:migrate:undo": "npx sequelize-cli db:migrate:undo",
+    "db:diagnose": "node scripts/diagnoseDatabase.js",
+    "queue:publish": "node scripts/queueProcess.js publisher",
+    "queue:worker": "node scripts/queueProcess.js worker",
+    "queue:publish:once": "node scripts/queueProcess.js publisher --once",
+    "queue:worker:once": "node scripts/queueProcess.js worker --once",
+    "queue:replay": "node scripts/replayQueueEvent.js",
+    "images:diagnose": "node scripts/diagnoseImages.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@azure/identity": "4.14.1",
+    "@azure/storage-blob": "12.34.0",
+    "@azure/storage-queue": "12.32.0",
     "bcryptjs": "^3.0.2",
-    "body-parser": "^2.2.0",
+    "body-parser": "2.4.0",
     "cloudinary": "^2.7.0",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "exceljs": "^4.4.0",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
-    "multer": "^2.3.0",
+    "multer": "2.5.0",
     "pg": "^8.16.3",
     "sequelize": "^6.37.7",
-    "sharp": "^0.35.4",
+    "sharp": "0.35.5",
     "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.1"
   },
@@ -44,12 +54,22 @@
     "supertest": "^7.1.4"
   },
   "overrides": {
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "swagger-jsdoc": {
+      "glob": {
+        ".": "14.0.6",
+        "minimatch": "11.0.10"
+      }
+    },
+    "brace-expansion@2": "2.1.7"
   },
   "engines": {
     "node": ">=22.12.0"
   },
   "jest": {
+    "setupFiles": [
+      "<rootDir>/tests/setupEnvironment.js"
+    ],
     "testTimeout": 15000,
     "collectCoverageFrom": [
       "analytics/**/*.js",

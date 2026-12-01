@@ -1,5 +1,5 @@
 const { DataTypes } = require('sequelize');
-const { sequelize } = require('./db/db');
+const { sequelize } = require('../db/db');
 const uuid = () => ({ type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 });
 const PushPreference = sequelize.define('PushPreference', {
   userId: { type: DataTypes.INTEGER, primaryKey: true, allowNull: false },
