@@ -1,5 +1,7 @@
 # Reporta Cotia
 
+Deploy do backend: [CI/CD Linux com GitHub Actions e OIDC para Azure App Service](docs/backend-cicd/README.md).
+
 Configuração segura de banco: [integração PostgreSQL Neon](docs/neon/README.md), com TLS, pooling, diagnóstico somente de leitura e preparação para Azure App Service.
 
 Fila de denúncias: [auditoria e recuperação do Azure Queue Storage](docs/azure-queue-recovery/README.md), com origem Git, publisher, consumidor, testes e operação.

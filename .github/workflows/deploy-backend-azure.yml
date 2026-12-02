@@ -1,0 +1,110 @@
+name: Deploy backend to Azure
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reporta-cotia-api-deployment
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/mrcatt' && github.repository == 'GuiBispo2024/Reporta_Cotia'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install Linux production dependencies
+        working-directory: backend
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Validate production runtime without remote services
+        run: |
+          node --version
+          npm --version
+          npm ls --omit=dev --prefix backend
+          node --test .github/scripts/backend-deploy.test.cjs
+          node .github/scripts/backend-runtime.cjs backend
+      - name: Stage and validate backend only
+        run: node .github/scripts/backend-package.cjs stage backend "$RUNNER_TEMP/backend-ready"
+      - name: Create and verify executable Linux ZIP
+        run: |
+          mkdir -p "$RUNNER_TEMP/backend-artifact"
+          cd "$RUNNER_TEMP/backend-ready"
+          zip -q -r -y "$RUNNER_TEMP/backend-artifact/backend-linux.zip" .
+          cd "$GITHUB_WORKSPACE"
+          node .github/scripts/backend-package.cjs zip "$RUNNER_TEMP/backend-artifact/backend-linux.zip"
+          cd "$RUNNER_TEMP/backend-artifact"
+          sha256sum backend-linux.zip > backend-linux.zip.sha256
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: backend-linux-${{ github.sha }}
+          path: ${{ runner.temp }}/backend-artifact/*
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/mrcatt' && github.repository == 'GuiBispo2024/Reporta_Cotia'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_CORE_OUTPUT: none
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+    # Do not add an environment: the configured federation subject is branch-based.
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: backend-linux-${{ github.sha }}
+          path: ${{ runner.temp }}/backend-artifact
+      - name: Verify downloaded ZIP before authentication
+        run: |
+          cd "$RUNNER_TEMP/backend-artifact"
+          sha256sum --check backend-linux.zip.sha256
+          cd "$GITHUB_WORKSPACE"
+          node .github/scripts/backend-package.cjs zip "$RUNNER_TEMP/backend-artifact/backend-linux.zip"
+      - name: Sign in to Azure using OIDC
+        uses: azure/login@v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          audience: api://AzureADTokenExchange
+      - name: Verify subscription and existing App Service configuration
+        id: preflight
+        run: node .github/scripts/azure-backend.cjs preflight
+      - name: Deploy prepared ZIP without remote build
+        run: >-
+          az webapp deploy --resource-group rg-reporta-cotia --name reporta-cotia-api
+          --src-path "$RUNNER_TEMP/backend-artifact/backend-linux.zip"
+          --type zip --clean true --restart true --async false
+          --timeout 600000 --only-show-errors --output none
+      - name: Validate HTTPS API and PostgreSQL health
+        env:
+          HEALTH_URL: ${{ steps.preflight.outputs.health_url }}
+        run: node .github/scripts/azure-backend.cjs health
+      - name: Runtime troubleshooting
+        if: failure()
+        run: |
+          echo 'Inspect the failed step and App Service Log stream in Azure Portal.'
+          echo 'Deployment logs: az webapp log deployment list -g rg-reporta-cotia -n reporta-cotia-api'
+          echo 'Do not enable Oryx or print application settings to troubleshoot this workflow.'
