@@ -1,5 +1,7 @@
 # CI/CD do backend para Azure App Service
 
+Correção posterior: [MODULE_NOT_FOUND e validação isolada do ZIP](module-not-found/README.md). A extração agora inclui carregamento obrigatório das dependências do próprio artefato e transformação Sharp, tanto no build quanto no deploy.
+
 Implementação local na branch `mrcatt`. **Nenhum commit, push, login Azure, deploy ou teste contra serviços remotos foi executado.** O workflow disponibiliza o pacote Linux antes do login; sua primeira execução real depende das etapas abaixo.
 
 ## Auditoria e arquivos

@@ -61,7 +61,7 @@ function stage(source, destination) {
   }
   return scan(destination);
 }
-function verifyZip(archive) {
+function verifyZip(archive, { linux = true } = {}) {
   const unzip = process.env.UNZIP_BIN || 'unzip';
   execFileSync(unzip, ['-tq', archive], { stdio: 'pipe', maxBuffer: 16 * 1024 * 1024 });
   const names = execFileSync(unzip, ['-Z1', archive], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).trim().split('\n');
@@ -75,14 +75,28 @@ function verifyZip(archive) {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'reporta-zip-check-'));
   try {
     execFileSync(unzip, ['-q', archive, '-d', temporary], { stdio: 'pipe', maxBuffer: 16 * 1024 * 1024 });
-    return scan(temporary);
+    const files = scan(temporary);
+    // Fresh process + root guard: never validate against the checkout or global modules.
+    const env = { ...process.env };
+    delete env.NODE_PATH; delete env.NODE_OPTIONS;
+    const flags = linux ? [] : ['--allow-local-platform'];
+    try {
+      execFileSync(process.execPath, [path.join(__dirname, 'backend-runtime.cjs'), temporary, ...flags], {
+        cwd: temporary, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 180000, maxBuffer: 4 * 1024 * 1024
+      });
+    } catch (error) {
+      const diagnostic = String(error.stderr || '').match(/Artifact dependency failed: [@a-z0-9/_-]+ \([A-Z_]+\)/i);
+      throw Error(diagnostic ? diagnostic[0] : 'Extracted artifact runtime validation failed');
+    }
+    console.log('Extracted ZIP: all production dependencies loaded inside artifact; Sharp memory transform passed.');
+    return files;
   } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
 }
 if (require.main === module) {
   try {
     const [mode, first, second] = process.argv.slice(2);
-    const files = mode === 'stage' ? stage(path.resolve(first), path.resolve(second)) : mode === 'zip' ? verifyZip(path.resolve(first)) : mode === 'scan' ? scan(path.resolve(first)) : (() => { throw Error('Invalid mode'); })();
+    const files = mode === 'stage' ? stage(path.resolve(first), path.resolve(second)) : mode === 'zip' ? verifyZip(path.resolve(first), { linux: !process.argv.includes('--allow-local-platform') }) : mode === 'scan' ? scan(path.resolve(first)) : (() => { throw Error('Invalid mode'); })();
     console.log(JSON.stringify({ component: 'backend-package', status: 'validated', files }));
-  } catch { console.error('Backend package validation failed: forbidden content, missing files, invalid ZIP or dependency layout.'); process.exitCode = 1; }
+  } catch (error) { console.error(error.message.startsWith('Artifact dependency failed:') ? error.message : 'Backend package validation failed: forbidden content, missing files, invalid ZIP or dependency layout.'); process.exitCode = 1; }
 }
 module.exports = { safeName, sensitive, scan, stage, verifyZip };
