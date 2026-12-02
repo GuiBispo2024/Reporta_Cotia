@@ -9,6 +9,7 @@ test('configuração Firebase confere package e recusa credencial privada no cli
   const file = path.join(dir, 'client.json');
   try {
     validateAndroidFirebase(undefined, 'br.com.reportacotia.app');
+    assert.throws(() => validateAndroidFirebase(undefined, 'br.com.reportacotia.app.staging', { required: true }), /obrigatório/);
     assert.throws(() => validateAndroidFirebase(file, 'br.com.reportacotia.app'), /legível/);
     fs.writeFileSync(file, JSON.stringify({ type: 'service_account', private_key: 'synthetic-do-not-use' }));
     assert.throws(() => validateAndroidFirebase(file, 'br.com.reportacotia.app'), /credencial privada/);

@@ -66,10 +66,10 @@ export function AccountSecurityScreen() {
     </Surface>
     <Surface>
       <Text accessibilityRole="header" style={{ ...theme.typography.heading, color: theme.colors.danger }}>Excluir conta</Text>
-      <Text style={{ ...theme.typography.body, color: theme.colors.muted }}>A exclusão é permanente e remove suas denúncias, interações, fotos e os rascunhos desta conta no aparelho. Informe a senha atual acima para continuar.</Text>
+      <Text style={{ ...theme.typography.body, color: theme.colors.muted }}>A exclusão é permanente: sua conta, dados de perfil, denúncias pendentes ou rejeitadas e suas interações serão removidos. Os rascunhos desta conta no aparelho serão apagados. Denúncias aprovadas e suas fotos permanecerão no histórico público, sem vínculo com sua conta. Informe a senha atual acima para continuar.</Text>
       <Button icon="trash" variant="danger" title="Excluir minha conta" disabled={busy} onPress={() => {
         if (!password) { setMessage(''); setError('Informe a senha atual para excluir a conta.'); return; }
-        Alert.alert('Excluir sua conta?', 'A exclusão é permanente. Suas denúncias, interações e fotos serão removidas. Os rascunhos desta conta neste aparelho também serão apagados.', [
+        Alert.alert('Excluir sua conta?', 'Sua conta, dados de perfil, denúncias pendentes ou rejeitadas, suas interações e os rascunhos desta conta no aparelho serão removidos permanentemente. Denúncias aprovadas e suas fotos serão preservadas no histórico público, sem vínculo com sua conta.', [
           { text: 'Cancelar', style: 'cancel' }, { text: 'Excluir definitivamente', style: 'destructive', onPress: () => void remove() },
         ]);
       }} />

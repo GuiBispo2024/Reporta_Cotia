@@ -15,6 +15,7 @@ import { Surface } from '../components/Surface';
 import { ReportCard } from '../components/ReportCard';
 import { Icon } from '../components/Icon';
 import { PersonalReportBoard } from '../components/PersonalReportBoard';
+import { DeleteReportButton } from '../components/DeleteReportButton';
 
 export const resolutionLabels: Record<string, string> = { aberta: 'Aberta', em_andamento: 'Em andamento', resolvida: 'Resolvida' };
 export function ReportsScreen({ navigation, route }: { navigation: Pick<NativeStackNavigationProp<RootStackParamList>, 'navigate'>; route: { name: 'Reports' | 'MyReports' } }) {
@@ -83,7 +84,8 @@ export function ReportsScreen({ navigation, route }: { navigation: Pick<NativeSt
       ListEmptyComponent={busy ? <ActivityIndicator accessibilityLabel="Carregando denúncias" color={theme.colors.primary} />
         : error ? <Surface><Icon name="exclamation-triangle" color={theme.colors.danger} size={28} /><Text accessibilityRole="alert" style={styles.error}>{error}</Text><Button title="Tentar novamente" icon="arrow-clockwise" onPress={retry} /></Surface>
           : <Surface><Icon name="search" size={28} /><Text style={styles.body}>{isMine ? user ? 'Você ainda não tem denúncias para esta busca.' : 'Entre para acompanhar suas denúncias.' : 'Nenhuma denúncia encontrada. Denúncias pendentes só aparecem aqui após aprovação.'}</Text></Surface>}
-      renderItem={({ item }) => <ReportCard report={item} apiBaseUrl={client.defaults?.baseURL ?? ''} onPress={() => navigation.navigate('ReportDetail', { id: item.id })} />}
+      renderItem={({ item }) => <View style={{ gap: 8 }}><ReportCard report={item} apiBaseUrl={client.defaults?.baseURL ?? ''} onPress={() => navigation.navigate('ReportDetail', { id: item.id })} />
+        {isMine && <DeleteReportButton report={item} onDeleted={refreshAll} />}</View>}
       ListFooterComponent={<View style={styles.footer}>
         {!!result?.data.length && <>
           <Text style={styles.body}>Página {result.page} de {Math.max(1, result.totalPages)}</Text>

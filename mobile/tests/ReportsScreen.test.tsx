@@ -5,6 +5,7 @@ import { useAuth } from '../src/context/AuthContext';
 import { listReports, listMyReports } from '../src/services/reportService';
 import { getPersonalBoard } from '../src/services/boardService';
 import { ApiError } from '../src/utils/ApiError';
+import { Alert } from 'react-native';
 import type { RootStackParamList } from '../src/navigation/types';
 
 jest.mock('../src/context/AuthContext', () => ({ useAuth: jest.fn() }));
@@ -18,6 +19,18 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 const navigate = jest.fn();
 const props = { navigation: { navigate }, route: { name: 'Reports' as const } };
 const first = { id: 1, titulo: 'Buraco', descricao: 'Descrição', localizacao: 'Rua A', bairro: '', categoria: 'Outros', status: 'aprovada', resolucaoStatus: 'aberta' };
+test('exclusão em Minhas recarrega lista e board sem exclusão direta de imagens', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const client = { delete: jest.fn().mockResolvedValue({}) } as any;
+  jest.mocked(useAuth).mockReturnValue({ user: { id: 1, permissions: ['denuncia.delete_own'] }, client } as any);
+  jest.mocked(listMyReports).mockResolvedValueOnce({ data: [{ ...first, status: 'rejeitada', userId: 1 }], page: 1, total: 1, totalPages: 1 }).mockResolvedValue({ data: [], page: 1, total: 0, totalPages: 0 });
+  render(<ReportsScreen navigation={{ navigate }} route={{ name: 'MyReports' }} />);
+  fireEvent.press(await screen.findByRole('button', { name: 'Excluir denúncia' }));
+  await act(async () => { alert.mock.calls[0]![2]!.find(item => item.text === 'Excluir')!.onPress!(); });
+  await waitFor(() => expect(listMyReports).toHaveBeenCalledTimes(2));
+  await screen.findByText('Você ainda não tem denúncias para esta busca.');
+  expect(client.delete).toHaveBeenCalledWith('denuncia/1', expect.objectContaining({ timeout: 15000 })); alert.mockRestore();
+});
 beforeEach(() => {
   jest.useFakeTimers();
   jest.resetAllMocks();

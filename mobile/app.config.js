@@ -6,7 +6,9 @@ module.exports = () => {
   const isDevelopment = environment.appEnv === 'development';
   const suffix = environment.appEnv === 'production' ? '' : `.${environment.appEnv}`;
   const androidPackage = `br.com.reportacotia.app${suffix}`;
-  validateAndroidFirebase(process.env.GOOGLE_SERVICES_JSON, androidPackage);
+  validateAndroidFirebase(process.env.GOOGLE_SERVICES_JSON, androidPackage, {
+    required: process.env.EAS_BUILD === 'true' && process.env.EAS_BUILD_PLATFORM === 'android' && !isDevelopment,
+  });
   return {
     name: `Reporta Cotia${suffix ? ` (${environment.appEnv})` : ''}`,
     slug: 'reporta-cotia-mobile',

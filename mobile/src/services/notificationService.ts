@@ -10,17 +10,17 @@ function parseDevice(data: any): PushDevice {
   return { id: data.id, platform: data.platform, enabled: data.enabled, version: data.version, lastSeenAt: data.lastSeenAt };
 }
 const account = (id?: number) => id === undefined ? {} : { 'X-Push-Account': String(id) };
-export async function getPushPreferences(client: AxiosInstance, userId?: number): Promise<PushPreferences> {
-  const { data } = await client.get('notifications/preferences', { headers: account(userId) });
+export async function getPushPreferences(client: AxiosInstance, userId?: number, signal?: AbortSignal): Promise<PushPreferences> {
+  const { data } = await client.get('notifications/preferences', { headers: account(userId), signal, timeout: 15000 });
   if (!data || typeof data.enabled !== 'boolean' || !Array.isArray(data.devices)) throw new ApiError('Preferências inválidas.', 'INVALID_RESPONSE');
   return { enabled: data.enabled, devices: data.devices.map(parseDevice) };
 }
-export async function setPushPreference(client: AxiosInstance, enabled: boolean, userId?: number) { await client.patch('notifications/preferences', { enabled }, { headers: account(userId) }); }
-export async function registerPushDevice(client: AxiosInstance, input: DeviceRegistration, userId?: number): Promise<PushDevice> {
-  const { data } = await client.post('notifications/devices', input, { headers: account(userId) }); return parseDevice(data);
+export async function setPushPreference(client: AxiosInstance, enabled: boolean, userId?: number, signal?: AbortSignal) { await client.patch('notifications/preferences', { enabled }, { headers: account(userId), signal, timeout: 15000 }); }
+export async function registerPushDevice(client: AxiosInstance, input: DeviceRegistration, userId?: number, signal?: AbortSignal): Promise<PushDevice> {
+  const { data } = await client.post('notifications/devices', input, { headers: account(userId), signal, timeout: 15000 }); return parseDevice(data);
 }
-export async function removePushDevice(client: AxiosInstance, id: string, version: number, userId?: number) {
-  await client.delete(`notifications/devices/${id}`, { headers: { 'If-Match': String(version), ...account(userId) } });
+export async function removePushDevice(client: AxiosInstance, id: string, version: number, userId?: number, signal?: AbortSignal) {
+  await client.delete(`notifications/devices/${id}`, { headers: { 'If-Match': String(version), ...account(userId) }, signal, timeout: 15000 });
 }
 export async function resolvePushEvent(client: AxiosInstance, eventId: string, signal?: AbortSignal): Promise<number> {
   if (!pushUuid.test(eventId)) throw new ApiError('Notificação inválida.', 'INVALID_NOTIFICATION');

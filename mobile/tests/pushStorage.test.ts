@@ -8,6 +8,7 @@ jest.mock('../src/config/environment', () => ({ getEnvironment: () => ({ appEnv:
 const values = new Map<string, string>(); const raw = axios.create(); const mock = new MockAdapter(raw);
 const binding: PushBinding = { apiBaseUrl: 'https://api.invalid', userId: 1, deviceId: 'e5b106a6-88a1-4bdb-bf68-a82feb696921', installationId: 'd5b106a6-88a1-4bdb-bf68-a82feb696921', version: 1, expoPushToken: 'ExpoPushToken[abc123456789]', platform: 'ios', enabled: true, pendingRemoval: false };
 beforeEach(() => {
+  jest.clearAllMocks();
   values.clear(); mock.reset();
   jest.mocked(SecureStore.getItemAsync).mockImplementation(async key => values.get(key) ?? null);
   jest.mocked(SecureStore.setItemAsync).mockImplementation(async (key, value) => { values.set(key, value); });
@@ -31,4 +32,33 @@ test('logout remove apenas vínculo do próprio ambiente e conta', async () => {
 });
 test('instalação é estável e armazenamento corrompido não quebra autenticação', async () => {
   expect(await installationId()).toBe(await installationId()); values.set('reporta-push-development', '{'); expect(await loadPushBinding()).toBeNull();
+});
+
+test('leitura SecureStore pendente expira e não bloqueia leituras seguintes', async () => {
+  jest.useFakeTimers(); let finish!: (value: string | null) => void;
+  jest.mocked(SecureStore.getItemAsync).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = loadPushBinding().catch(error => error);
+  await jest.advanceTimersByTimeAsync(8001);
+  expect((await pending).code).toBe('PUSH_TIMEOUT');
+  expect(await loadPushBinding()).toBeNull();
+  finish(JSON.stringify(binding)); await Promise.resolve();
+  jest.useRealTimers();
+});
+
+test('clear tardio não exclui vínculo e escrita pendente impede escritas concorrentes', async () => {
+  jest.useFakeTimers(); let finishRead!: (value: string) => void;
+  jest.mocked(SecureStore.getItemAsync).mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
+  const clearing = clearPushBinding(binding).catch(error => error);
+  await jest.advanceTimersByTimeAsync(8001); expect((await clearing).code).toBe('PUSH_TIMEOUT');
+  finishRead(JSON.stringify(binding)); await jest.advanceTimersByTimeAsync(0);
+  expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+  let finishWrite!: () => void;
+  jest.mocked(SecureStore.setItemAsync).mockImplementationOnce(() => new Promise(resolve => { finishWrite = resolve; }));
+  const saving = savePushBinding(binding).catch(error => error);
+  await jest.advanceTimersByTimeAsync(8001); expect((await saving).code).toBe('PUSH_TIMEOUT');
+  await expect(savePushBinding({ ...binding, userId: 2 })).rejects.toMatchObject({ code: 'PUSH_STORAGE_BUSY' });
+  finishWrite(); await jest.advanceTimersByTimeAsync(0);
+  await savePushBinding({ ...binding, userId: 2 });
+  expect(await loadPushBinding()).toMatchObject({ userId: 2 });
+  jest.useRealTimers();
 });

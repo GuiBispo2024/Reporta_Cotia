@@ -15,7 +15,7 @@ jest.mock('../src/services/notificationService', () => ({ ...jest.requireActual(
 jest.mock('expo-notifications', () => ({
   DEFAULT_ACTION_IDENTIFIER: 'default', AndroidImportance: { DEFAULT: 3, NONE: 0 }, IosAuthorizationStatus: { PROVISIONAL: 3 },
   getNotificationChannelAsync: jest.fn(),
-  setNotificationChannelAsync: jest.fn(), getPermissionsAsync: jest.fn(), requestPermissionsAsync: jest.fn(), getExpoPushTokenAsync: jest.fn(),
+  setNotificationChannelAsync: jest.fn(), getPermissionsAsync: jest.fn(), requestPermissionsAsync: jest.fn(), getExpoPushTokenAsync: jest.fn(), getDevicePushTokenAsync: jest.fn(),
   dismissAllNotificationsAsync: jest.fn().mockResolvedValue(undefined), clearLastNotificationResponse: jest.fn(), getLastNotificationResponse: jest.fn(), setNotificationHandler: jest.fn(),
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })), addPushTokenListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
@@ -23,6 +23,7 @@ const id = 'e5b106a6-88a1-4bdb-bf68-a82feb696921';
 const device = { id, version: 1, platform: 'android' as const, enabled: true, lastSeenAt: new Date().toISOString() };
 let auth: ReturnType<typeof useAuth>;
 beforeEach(() => {
+  jest.spyOn(console, 'info').mockImplementation(() => {});
   jest.clearAllMocks(); jest.replaceProperty(Platform, 'OS', 'android');
   auth = { user: { id: 1 } } as any; jest.mocked(useAuth).mockImplementation(() => auth);
   jest.mocked(storage.loadPushBinding).mockResolvedValue(null); jest.mocked(storage.installationId).mockResolvedValue(id);
@@ -33,17 +34,19 @@ beforeEach(() => {
   jest.mocked(native.getNotificationChannelAsync).mockResolvedValue({ importance: 3 } as any);
   jest.mocked(native.requestPermissionsAsync).mockResolvedValue({ granted: true } as any);
   jest.mocked(native.getExpoPushTokenAsync).mockResolvedValue({ data: 'ExpoPushToken[abc123456789]', type: 'expo' });
+  jest.mocked(native.getDevicePushTokenAsync).mockResolvedValue({ data: 'synthetic-native-token', type: 'android' });
   jest.mocked(native.getLastNotificationResponse).mockReturnValue(null);
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
 const wrapper = ({ children }: any) => <PushNotificationProvider>{children}</PushNotificationProvider>;
 test('inicialização não pede permissão; ativação explícita cria canal antes do pedido', async () => {
   const { result } = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(api.getPushPreferences).toHaveBeenCalled());
   expect(native.requestPermissionsAsync).not.toHaveBeenCalled(); expect(api.registerPushDevice).not.toHaveBeenCalled();
   await act(() => result.current.enable());
   expect(jest.mocked(native.setNotificationChannelAsync).mock.invocationCallOrder[0]!).toBeLessThan(jest.mocked(native.requestPermissionsAsync).mock.invocationCallOrder[0]!);
-  expect(api.registerPushDevice).toHaveBeenCalledWith(undefined, expect.objectContaining({ consent: true, expoPushToken: 'ExpoPushToken[abc123456789]' }), 1);
+  expect(api.registerPushDevice).toHaveBeenCalledWith(undefined, expect.objectContaining({ consent: true, expoPushToken: 'ExpoPushToken[abc123456789]' }), 1, expect.any(AbortSignal));
   expect(result.current.enabled).toBe(true);
+  expect(JSON.stringify(jest.mocked(console.info).mock.calls)).not.toMatch(/abc123456789|synthetic-native-token/);
 });
 
 test('falha de configuração Firebase orienta atualizar o aplicativo sem atribuir erro à conexão', async () => {
@@ -84,7 +87,7 @@ test('rotação usa token Expo renovado e não token FCM recebido pelo listener'
 });
 test('desativação global usa endpoint próprio e logout suprime exibição em foreground', async () => {
   const view = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(api.getPushPreferences).toHaveBeenCalled());
-  await act(() => view.result.current.disable(true)); expect(api.setPushPreference).toHaveBeenCalledWith(undefined, false, 1);
+  await act(() => view.result.current.disable(true)); expect(api.setPushPreference).toHaveBeenCalledWith(undefined, false, 1, expect.any(AbortSignal));
   auth = { user: null } as any; view.rerender({});
   const handler = jest.mocked(native.setNotificationHandler).mock.calls.find(call => call[0])?.[0];
   expect(await handler?.handleNotification({} as any)).toMatchObject({ shouldShowBanner: false, shouldShowList: false });
@@ -100,8 +103,8 @@ test('iOS com permissão provisória permite ativar; limpeza remove handler', as
 test('vínculo da conta anterior é transferido desativado e removido antes de nova ativação', async () => {
   jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 2, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false });
   jest.mocked(api.registerPushDevice).mockResolvedValue({ ...device, enabled: false, version: 2 });
-  renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(api.removePushDevice).toHaveBeenCalledWith(undefined, id, 2, 1));
-  expect(api.registerPushDevice).toHaveBeenCalledWith(undefined, expect.objectContaining({ consent: false }), 1); expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
+  renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(api.removePushDevice).toHaveBeenCalledWith(undefined, id, 2, 1, expect.any(AbortSignal)));
+  expect(api.registerPushDevice).toHaveBeenCalledWith(undefined, expect.objectContaining({ consent: false }), 1, expect.any(AbortSignal)); expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
 });
 
 test.each(['expo-go', 'project-id'])('%s impede registro nativo e explica configuração incompatível', async kind => {
@@ -190,7 +193,101 @@ test('retorno das configurações revalida permissão e remove vínculo bloquead
   jest.mocked(api.getPushPreferences).mockResolvedValue({ enabled: true, devices: [device] });
   jest.mocked(native.getPermissionsAsync).mockResolvedValue({ granted: false } as any);
   await act(async () => { listener.mock.calls[0]![1]('active'); });
-  await waitFor(() => expect(api.removePushDevice).toHaveBeenCalledWith(undefined, id, 1, 1));
-  expect(storage.savePushBinding).toHaveBeenCalledWith(expect.objectContaining({ pendingRemoval: true, enabled: false }));
+  await waitFor(() => expect(api.removePushDevice).toHaveBeenCalledWith(undefined, id, 1, 1, expect.any(AbortSignal)));
+  expect(storage.savePushBinding).toHaveBeenCalledWith(expect.objectContaining({ pendingRemoval: true, enabled: false }), expect.any(Function));
   expect(result.current.enabled).toBe(false);
+});
+
+test('token Expo que nunca retorna libera busy; resultado tardio não registra dispositivo e permite retry', async () => {
+  const view = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(view.result.current.busy).toBe(false));
+  let finish!: (value: { data: string; type: 'expo' }) => void;
+  jest.mocked(native.getExpoPushTokenAsync).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  jest.useFakeTimers(); let operation!: Promise<void>;
+  act(() => { operation = view.result.current.enable(); });
+  await waitFor(() => expect(native.getExpoPushTokenAsync).toHaveBeenCalled());
+  await act(async () => { await jest.advanceTimersByTimeAsync(20001); await operation; });
+  expect(view.result.current.busy).toBe(false); expect(view.result.current.message).toContain('Expo');
+  await act(async () => { finish({ data: 'ExpoPushToken[late123456789]', type: 'expo' }); });
+  expect(api.registerPushDevice).not.toHaveBeenCalled();
+  await act(() => view.result.current.enable()); expect(view.result.current.enabled).toBe(true);
+});
+
+test.each(['storage', 'preferences', 'channel', 'fcm'])('Promise pendente em %s não mantém carregamento infinito', async stage => {
+  const view = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(view.result.current.busy).toBe(false));
+  const pending = () => new Promise<any>(() => {});
+  if (stage === 'storage') jest.mocked(storage.loadPushBinding).mockImplementationOnce(pending);
+  if (stage === 'preferences') jest.mocked(api.getPushPreferences).mockImplementationOnce(pending);
+  if (stage === 'channel') jest.mocked(native.setNotificationChannelAsync).mockImplementationOnce(pending);
+  if (stage === 'fcm') jest.mocked(native.getDevicePushTokenAsync).mockImplementationOnce(pending);
+  jest.useFakeTimers(); let operation!: Promise<void>;
+  act(() => { operation = view.result.current.enable(); });
+  await act(async () => { await jest.advanceTimersByTimeAsync(60001); await operation; });
+  expect(view.result.current.busy).toBe(false); expect(view.result.current.enabled).toBe(false);
+  expect(api.registerPushDevice).not.toHaveBeenCalled();
+});
+
+test('eventos automáticos e cliques repetidos são coalescidos durante ativação', async () => {
+  const view = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(view.result.current.busy).toBe(false));
+  let finish!: (value: { data: string; type: 'expo' }) => void;
+  jest.mocked(native.getExpoPushTokenAsync).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  let first!: Promise<void>, second!: Promise<void>;
+  act(() => { first = view.result.current.enable(); second = view.result.current.enable(); });
+  expect(first).toBe(second);
+  await waitFor(() => expect(native.getExpoPushTokenAsync).toHaveBeenCalled());
+  const callback = jest.mocked(native.addPushTokenListener).mock.calls[0]![0];
+  act(() => { callback({ type: 'android', data: 'never-log-native' }); callback({ type: 'android', data: 'never-log-native' }); });
+  await act(async () => { finish({ data: 'ExpoPushToken[abc123456789]', type: 'expo' }); await first; });
+  expect(api.registerPushDevice).toHaveBeenCalledTimes(1);
+});
+
+test.each(['logout', 'account', 'disable'])('%s cancela obtenção de token e impede registro tardio', async change => {
+  const view = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(view.result.current.busy).toBe(false));
+  let finish!: (value: { data: string; type: 'expo' }) => void;
+  jest.mocked(native.getExpoPushTokenAsync).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  let operation!: Promise<void>; act(() => { operation = view.result.current.enable(); });
+  await waitFor(() => expect(native.getExpoPushTokenAsync).toHaveBeenCalled());
+  if (change === 'disable') await act(() => view.result.current.disable());
+  else { auth = { ...auth, user: change === 'logout' ? null : { id: 2 } } as any; view.rerender({}); }
+  await act(async () => { finish({ data: 'ExpoPushToken[late123456789]', type: 'expo' }); await operation; });
+  await waitFor(() => expect(view.result.current.busy).toBe(false));
+  expect(view.result.current.enabled).toBe(false); expect(api.registerPushDevice).not.toHaveBeenCalled();
+});
+
+test('registro API tardio é compensado por versão e não salva vínculo nem ativa a UI', async () => {
+  const view = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(view.result.current.busy).toBe(false));
+  let finish!: (value: typeof device) => void;
+  jest.mocked(api.registerPushDevice).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  jest.useFakeTimers(); let operation!: Promise<void>; act(() => { operation = view.result.current.enable(); });
+  await waitFor(() => expect(api.registerPushDevice).toHaveBeenCalled());
+  await act(async () => { await jest.advanceTimersByTimeAsync(15001); await operation; });
+  await act(async () => { finish(device); });
+  expect(view.result.current.busy).toBe(false); expect(view.result.current.enabled).toBe(false);
+  expect(storage.savePushBinding).not.toHaveBeenCalled(); expect(api.removePushDevice).toHaveBeenCalledWith(undefined, id, 1, 1);
+});
+
+test('desativação global não tenta remover novamente a versão antiga já desativada pelo backend', async () => {
+  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 1, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false });
+  jest.mocked(native.getPermissionsAsync).mockResolvedValue({ granted: true } as any);
+  const view = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(view.result.current.enabled).toBe(true));
+  jest.mocked(api.removePushDevice).mockClear();
+  jest.mocked(api.getPushPreferences).mockResolvedValue({ enabled: false, devices: [{ ...device, enabled: false, version: 2 }] });
+  await act(() => view.result.current.disable(true));
+  expect(api.setPushPreference).toHaveBeenCalled(); expect(api.removePushDevice).not.toHaveBeenCalled();
+  expect(view.result.current.busy).toBe(false); expect(view.result.current.message).toContain('desativadas');
+});
+
+test('falha do armazenamento não impede tentativa de revogar consentimento no servidor', async () => {
+  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 1, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false });
+  jest.mocked(native.getPermissionsAsync).mockResolvedValue({ granted: true } as any);
+  const view = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(view.result.current.enabled).toBe(true));
+  jest.mocked(storage.savePushBinding).mockRejectedValueOnce(new Error('storage'));
+  await act(() => view.result.current.disable()); expect(api.removePushDevice).toHaveBeenCalled(); expect(view.result.current.enabled).toBe(false);
+});
+
+test('retomada de remoção pendente reconhece versão já desativada sem reativação automática', async () => {
+  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 1, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: false, pendingRemoval: true });
+  jest.mocked(api.getPushPreferences).mockResolvedValue({ enabled: false, devices: [{ ...device, enabled: false, version: 2 }] });
+  const view = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(storage.clearPushBinding).toHaveBeenCalled());
+  await waitFor(() => expect(view.result.current.busy).toBe(false));
+  expect(api.registerPushDevice).not.toHaveBeenCalled(); expect(api.removePushDevice).not.toHaveBeenCalled();
 });

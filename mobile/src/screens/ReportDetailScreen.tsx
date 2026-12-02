@@ -20,6 +20,7 @@ import { Surface } from '../components/Surface';
 import { ReportStatus } from '../components/ReportStatus';
 import { ReportProgress } from '../components/ReportProgress';
 import { Icon, type IconName } from '../components/Icon';
+import { DeleteReportButton } from '../components/DeleteReportButton';
 
 function SectionTitle({ title, icon }: { title: string; icon: IconName }) {
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -87,6 +88,7 @@ export function ReportDetailScreen({ route, navigation }: NativeStackScreenProps
         <Text accessibilityRole="alert" style={{ ...theme.typography.body, color: theme.colors.danger }}>Motivo da rejeição: {report.motivoRejeicao}</Text>
       </View>}
       {report.status === 'rejeitada' && report.userId === user?.id && user?.permissions.includes('denuncia.update_own') && <Button icon="pencil-square" variant="primary" title="Corrigir e reenviar" onPress={() => navigation.navigate('EditReport', { id: report.id })} />}
+      <DeleteReportButton report={report} onDeleted={() => navigation.navigate('Main', { screen: 'MyReports' })} />
     </Surface>
     <Surface>
       <SectionTitle title="O que aconteceu" icon="clipboard2-check" />

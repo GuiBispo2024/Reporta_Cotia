@@ -1,6 +1,9 @@
 const fs = require('node:fs');
-function validateAndroidFirebase(file, androidPackage) {
-  if (!file) return;
+function validateAndroidFirebase(file, androidPackage, { required = false } = {}) {
+  if (!file) {
+    if (required) throw new Error('GOOGLE_SERVICES_JSON é obrigatório no build Android remoto. Configure a variável do tipo arquivo no ambiente EAS selecionado.');
+    return;
+  }
   let config;
   try { config = JSON.parse(fs.readFileSync(file, 'utf8')); }
   catch { throw new Error('GOOGLE_SERVICES_JSON deve apontar para um google-services.json legível neste ambiente de build.'); }

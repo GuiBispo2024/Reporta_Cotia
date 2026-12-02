@@ -5,6 +5,7 @@ import { getReport, getReportHistory } from '../src/services/reportService';
 import { ApiError } from '../src/utils/ApiError';
 import type { RootStackParamList } from '../src/navigation/types';
 import { useAuth } from '../src/context/AuthContext';
+import { Alert } from 'react-native';
 jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useFocusEffect: (callback: () => void) => { require('react').useEffect(callback, [callback]); } }));
 jest.mock('../src/context/AuthContext', () => {
   const client = {};
@@ -32,8 +33,18 @@ jest.mock('../src/components/ReportImages', () => ({ ReportImages: () => null })
 jest.mock('../src/components/ReportComments', () => ({ ReportComments: () => null }));
 jest.mock('../src/components/ReportLikes', () => ({ ReportLikes: () => null }));
 jest.mock('../src/components/ReportSharing', () => ({ ReportSharing: () => null }));
-jest.mock('../src/services/reportService', () => ({ getReport: jest.fn(), getReportHistory: jest.fn() }));
+jest.mock('../src/services/reportService', () => ({ ...jest.requireActual('../src/services/reportService'), getReport: jest.fn(), getReportHistory: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+test('exclusão nos detalhes retorna à lista Minhas', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {}), navigate = jest.fn();
+  jest.mocked(useAuth).mockReturnValue({ user: { id: 1, permissions: ['denuncia.delete_own'] }, client: { delete: jest.fn().mockResolvedValue({}) } } as any);
+  jest.mocked(getReport).mockResolvedValue({ id: 9, userId: 1, titulo: 'Teste', descricao: 'Teste', localizacao: 'Rua', bairro: '', categoria: 'Outros', status: 'rejeitada', resolucaoStatus: 'aberta' });
+  jest.mocked(getReportHistory).mockResolvedValue([]);
+  render(<ReportDetailScreen {...props} navigation={{ ...props.navigation, navigate }} />);
+  fireEvent.press(await screen.findByRole('button', { name: 'Excluir denúncia' }));
+  await require('@testing-library/react-native').act(async () => { alert.mock.calls[0]![2]!.find(item => item.text === 'Excluir')!.onPress!(); });
+  expect(navigate).toHaveBeenCalledWith('Main', { screen: 'MyReports' }); alert.mockRestore();
+});
 const props = { navigation: {}, route: { key: 'details', name: 'ReportDetail', params: { id: 9 } } } as unknown as NativeStackScreenProps<RootStackParamList, 'ReportDetail'>;
 test('detalhes mantêm motivo e setor quando histórico falha e permitem recarregá-lo', async () => {
   jest.mocked(getReport).mockResolvedValue({ id: 9, titulo: 'Buraco', descricao: 'Descrição', localizacao: 'Rua A', bairro: '', categoria: 'Outros', status: 'rejeitada', resolucaoStatus: 'aberta', motivoRejeicao: 'Informe o número', setorResponsavel: 'Infraestrutura' });

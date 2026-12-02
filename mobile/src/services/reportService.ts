@@ -17,6 +17,12 @@ export async function getReportHistory(client: AxiosInstance, id: number, signal
   return data;
 }
 export type ReportPage = { data: Report[]; page: number; totalPages: number; total: number };
+export function canDeleteReport(report: Report, user: { id: number; permissions: string[] } | null): boolean {
+  return !!user && Number(report.userId) === Number(user.id) && !!user.permissions?.includes('denuncia.delete_own') && report.status !== 'aprovada';
+}
+export async function deleteReport(client: AxiosInstance, id: number, signal?: AbortSignal): Promise<void> {
+  await client.delete(`denuncia/${id}`, { signal, timeout: 15000 });
+}
 export type ReportFilters = { categoria?: string; resolucaoStatus?: string; sort?: 'newest' | 'oldest' | 'likes' | 'shares' };
 export function parseReport(data: unknown): Report {
   const value = data as Partial<Report> | null;
