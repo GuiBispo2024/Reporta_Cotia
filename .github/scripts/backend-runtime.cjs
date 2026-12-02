@@ -4,6 +4,7 @@ const Module = require('node:module');
 const { createRequire } = Module;
 const { execFileSync } = require('node:child_process');
 const { fileURLToPath } = require('node:url');
+const { validateWebJobs } = require('./backend-webjobs.cjs');
 function isolate(root) {
   const boundary = fs.realpathSync(root);
   const inside = file => { const relative = path.relative(boundary, fs.realpathSync(file)); return relative === '' || !relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative); };
@@ -35,6 +36,7 @@ async function validateInside(root, { linux = true, dependenciesOnly = false } =
     catch (cause) { const error = new Error(`Artifact dependency failed: ${name} (${cause.code || 'LOAD_FAILED'})`); error.code = cause.code; throw error; }
   }
   if (dependenciesOnly) return;
+  validateWebJobs(root, { executable: linux });
   for (const name of ['index.js', 'app.js', 'scripts/queueProcess.js', 'scripts/processNotifications.js']) if (!fs.existsSync(path.join(root, name))) throw Error('Runtime entry missing');
   function syntax(directory) {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {

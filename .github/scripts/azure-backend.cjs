@@ -15,6 +15,8 @@ function verifyConfiguration(account, site, config, settings, subscription) {
   if (config.appCommandLine !== 'npm start') problems.push('Set startup command to npm start');
   if (config.alwaysOn !== true) problems.push('Enable Always On on the existing B1 plan');
   if (!disabled(values.SCM_DO_BUILD_DURING_DEPLOYMENT)) problems.push('Set SCM_DO_BUILD_DURING_DEPLOYMENT=false');
+  if (values.BUILD_FLAGS !== 'off') problems.push('Preserve BUILD_FLAGS=Off');
+  if (values.WEBSITE_SKIP_RUNNING_KUDUAGENT !== 'false') problems.push('Set WEBSITE_SKIP_RUNNING_KUDUAGENT=false for Linux WebJobs');
   if (values.ENABLE_ORYX_BUILD && !disabled(values.ENABLE_ORYX_BUILD)) problems.push('Set ENABLE_ORYX_BUILD=false');
   if (values.PRE_BUILD_COMMAND || values.POST_BUILD_COMMAND || values.CUSTOM_BUILD_COMMAND || values.SCM_SCRIPT_GENERATOR_ARGS || values.PROJECT) problems.push('Review custom remote build commands/PROJECT settings');
   if (values.WEBSITE_RUN_FROM_PACKAGE && !disabled(values.WEBSITE_RUN_FROM_PACKAGE)) problems.push('Review WEBSITE_RUN_FROM_PACKAGE before extracted ZIP deployment');
@@ -34,7 +36,7 @@ function preflight() {
   const config = az(['webapp', 'config', 'show', '-g', group, '-n', app]);
   // Capture only build-related settings, never print application secrets.
   const settings = az(['webapp', 'config', 'appsettings', 'list', '-g', group, '-n', app,
-    '--query', "[?name=='SCM_DO_BUILD_DURING_DEPLOYMENT' || name=='ENABLE_ORYX_BUILD' || name=='PRE_BUILD_COMMAND' || name=='POST_BUILD_COMMAND' || name=='CUSTOM_BUILD_COMMAND' || name=='SCM_SCRIPT_GENERATOR_ARGS' || name=='PROJECT' || name=='WEBSITE_RUN_FROM_PACKAGE'].{name:name,value:value}"]);
+    '--query', "[?name=='WEBSITE_SKIP_RUNNING_KUDUAGENT' || name=='BUILD_FLAGS' || name=='SCM_DO_BUILD_DURING_DEPLOYMENT' || name=='ENABLE_ORYX_BUILD' || name=='PRE_BUILD_COMMAND' || name=='POST_BUILD_COMMAND' || name=='CUSTOM_BUILD_COMMAND' || name=='SCM_SCRIPT_GENERATOR_ARGS' || name=='PROJECT' || name=='WEBSITE_RUN_FROM_PACKAGE'].{name:name,value:value}"]);
   const url = verifyConfiguration(account, site, config, settings, process.env.AZURE_SUBSCRIPTION_ID);
   const policy = az(['rest', '--method', 'get', '--url', `https://management.azure.com${site.id}/basicPublishingCredentialsPolicies/scm?api-version=2022-03-01`]);
   verifyScmPolicy(policy);

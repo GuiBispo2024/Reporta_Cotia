@@ -1,0 +1,2 @@
+backend/App_Data/**/*.sh text eol=lf
+backend/App_Data/**/settings.job text eol=lf

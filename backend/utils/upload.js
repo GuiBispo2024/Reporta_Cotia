@@ -15,8 +15,7 @@ const upload = multer({
   }
 });
 
-async function storeImage(file, folder = 'denuncias') {
-  if (!file) return null;
+async function processImage(file) {
   if (!Buffer.isBuffer(file.buffer) || file.buffer.length > 5 * 1024 * 1024 || (file.mimetype && !['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype))) throw new AppError('Imagem inválida ou maior que 5 MiB.', 400, 'INVALID_IMAGE');
   const bytes = file.buffer;
   const raster = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
@@ -33,6 +32,12 @@ async function storeImage(file, folder = 'denuncias') {
     throw new AppError('Envie uma imagem JPEG, PNG ou WebP válida, com até 25 megapixels.', 400, 'INVALID_IMAGE');
   }
 
+  return buffer;
+}
+
+async function storeImage(file, folder = 'denuncias') {
+  if (!file) return null;
+  const buffer = await processImage(file);
   const hasCloudinary = process.env.CLOUDINARY_CLOUD_NAME &&
     process.env.CLOUDINARY_API_KEY &&
     process.env.CLOUDINARY_API_SECRET;
@@ -93,4 +98,4 @@ async function storeImages(files) {
   }
 }
 
-module.exports = { upload, storeImage, storeImages, deleteImage };
+module.exports = { upload, storeImage, storeImages, deleteImage, processImage };

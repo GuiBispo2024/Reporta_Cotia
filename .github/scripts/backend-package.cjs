@@ -2,7 +2,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
-const roots = ['analytics', 'config', 'constants', 'controllers', 'imagens_padrao', 'middlewares', 'migrations', 'models', 'notifications', 'queue', 'repositories', 'scripts', 'seed', 'services', 'storage', 'utils', 'node_modules'];
+const { jobs, validateWebJobs } = require('./backend-webjobs.cjs');
+const roots = ['App_Data', 'analytics', 'config', 'constants', 'controllers', 'imagens_padrao', 'middlewares', 'migrations', 'models', 'notifications', 'queue', 'repositories', 'scripts', 'seed', 'services', 'storage', 'utils', 'node_modules'];
 const rootFiles = ['package.json', 'package-lock.json', 'index.js', 'app.js', '.sequelizerc'];
 const required = [...rootFiles, 'scripts/queueProcess.js', 'scripts/processNotifications.js', 'queue/client.js', 'queue/processing.js', 'notifications/worker.js', 'storage/images.js', 'config/database.js', 'models/rel.js'];
 function safeName(name) {
@@ -42,6 +43,7 @@ function scan(directory) {
   }
   visit(directory);
   for (const name of required) if (!names.includes(name)) throw Error('Missing required runtime file');
+  validateWebJobs(directory);
   if (!names.some(name => name.startsWith('migrations/') && name.endsWith('.js')) || !names.some(name => name.startsWith('imagens_padrao/') && name.endsWith('.svg'))) throw Error('Missing runtime resources');
   const pkg = JSON.parse(fs.readFileSync(path.join(directory, 'package.json')));
   const lock = JSON.parse(fs.readFileSync(path.join(directory, 'package-lock.json')));
@@ -59,6 +61,7 @@ function stage(source, destination) {
     fs.cpSync(from, path.join(destination, name), { recursive: true, dereference: false, verbatimSymlinks: true,
       filter: item => !/^readme(?:\.|$)/i.test(path.basename(item)) });
   }
+  for (const job of jobs) fs.chmodSync(path.join(destination, 'App_Data/jobs/continuous', job, 'run.sh'), 0o755);
   return scan(destination);
 }
 function verifyZip(archive, { linux = true } = {}) {

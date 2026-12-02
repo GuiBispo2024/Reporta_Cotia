@@ -1,5 +1,7 @@
 # CI/CD do backend para Azure App Service
 
+Atualização de workers: [WebJobs contínuos no mesmo App Service](../webjobs/README.md). O ZIP passa a incluir os três jobs, preservando flags desabilitadas e exigindo agente Kudu Linux na configuração revisada.
+
 Correção posterior: [MODULE_NOT_FOUND e validação isolada do ZIP](module-not-found/README.md). A extração agora inclui carregamento obrigatório das dependências do próprio artefato e transformação Sharp, tanto no build quanto no deploy.
 
 Implementação local na branch `mrcatt`. **Nenhum commit, push, login Azure, deploy ou teste contra serviços remotos foi executado.** O workflow disponibiliza o pacote Linux antes do login; sua primeira execução real depende das etapas abaixo.

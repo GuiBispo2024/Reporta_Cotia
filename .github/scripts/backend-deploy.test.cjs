@@ -15,7 +15,7 @@ test('content policy recognizes private keys and service accounts without showin
 const account = { id: 'synthetic-subscription' };
 const site = { name: 'reporta-cotia-api', reserved: true, id: '/subscriptions/synthetic-subscription/resourceGroups/rg-reporta-cotia/providers/Microsoft.Web/sites/reporta-cotia-api', defaultHostName: 'reporta-cotia-api-synthetic.brazilsouth-01.azurewebsites.net' };
 const config = { linuxFxVersion: 'NODE|24-lts', appCommandLine: 'npm start', alwaysOn: true };
-const settings = [{ name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'false' }];
+const settings = [{ name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'false' }, { name: 'BUILD_FLAGS', value: 'Off' }, { name: 'WEBSITE_SKIP_RUNNING_KUDUAGENT', value: 'false' }];
 test('SCM Basic Auth must be disabled so CLI cannot fall back to publishing credentials', () => {
   assert.doesNotThrow(() => verifyScmPolicy({ properties: { allow: false } }));
   assert.throws(() => verifyScmPolicy({ properties: { allow: true } }));

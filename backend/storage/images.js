@@ -64,14 +64,15 @@ async function privateContainer() {
   return container;
 }
 
-async function store(buffer, folder) {
+async function store(buffer, folder, { key: requestedKey } = {}) {
   if (!['denuncias', 'perfis'].includes(folder)) throw new AppError('Destino inválido.', 400, 'INVALID_IMAGE_REFERENCE');
   const selected = provider();
   if (selected === 'cloudinary') return null; // Explicit legacy adapter lives in upload.js.
   const base = publicBaseUrl();
+  if (requestedKey && (selected !== 'azure' || !new RegExp(`^${folder}/[0-9a-f-]{36}\\.webp$`).test(requestedKey))) throw new AppError('Destino inválido.', 400, 'INVALID_IMAGE_REFERENCE');
   try {
     if (selected === 'azure') {
-      const key = `${folder}/${crypto.randomUUID()}.webp`;
+      const key = requestedKey || `${folder}/${crypto.randomUUID()}.webp`;
       const container = await privateContainer();
       await container.getBlockBlobClient(key).uploadData(buffer, {
         conditions: { ifNoneMatch: '*' },

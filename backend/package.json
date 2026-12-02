@@ -22,7 +22,11 @@
     "queue:publish:once": "node scripts/queueProcess.js publisher --once",
     "queue:worker:once": "node scripts/queueProcess.js worker --once",
     "queue:replay": "node scripts/replayQueueEvent.js",
-    "images:diagnose": "node scripts/diagnoseImages.js"
+    "images:diagnose": "node scripts/diagnoseImages.js",
+    "images:migrate:dry-run": "node scripts/migrateLegacyImages.js --dry-run",
+    "images:migrate": "node scripts/migrateLegacyImages.js",
+    "images:migrate:verify": "node scripts/migrateLegacyImages.js --verify",
+    "images:migrate:rollback": "node scripts/migrateLegacyImages.js --rollback"
   },
   "keywords": [],
   "author": "",

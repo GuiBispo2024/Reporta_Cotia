@@ -1,5 +1,7 @@
 # Reporta Cotia
 
+Imagens legadas: [auditoria, dry-run e migração controlada para Blob](docs/legacy-images/README.md).
+
 Deploy do backend: [CI/CD Linux com GitHub Actions e OIDC para Azure App Service](docs/backend-cicd/README.md).
 
 Configuração segura de banco: [integração PostgreSQL Neon](docs/neon/README.md), com TLS, pooling, diagnóstico somente de leitura e preparação para Azure App Service.

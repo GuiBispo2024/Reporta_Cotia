@@ -53,3 +53,9 @@ test('replay requires explicit confirmation before loading the database', async 
   const loadDatabase = jest.fn();
   await expect(replay.main({ args: ['synthetic-id'], loadDatabase })).rejects.toThrow('confirm-replay'); expect(loadDatabase).not.toHaveBeenCalled();
 });
+test('empty queue uses bounded idle backoff', async () => {
+  const { options, queue } = setup(['worker']); options.env = { AZURE_QUEUE_POLL_MS: '1000', AZURE_QUEUE_IDLE_MAX_MS: '60000' };
+  queue.receiveMessages.mockResolvedValue({ receivedMessageItems: [] });
+  options.wait.mockImplementation(async () => { options.signals.emit('SIGTERM'); });
+  await main(options); expect(options.wait).toHaveBeenCalledWith(2000, undefined, expect.anything());
+});
