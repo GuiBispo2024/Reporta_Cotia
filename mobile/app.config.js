@@ -13,6 +13,7 @@ module.exports = () => {
     name: `Reporta Cotia${suffix ? ` (${environment.appEnv})` : ''}`,
     slug: 'reporta-cotia-mobile',
     version: '0.1.0',
+    icon: './assets/icon.png',
     orientation: 'portrait',
     userInterfaceStyle: 'light',
     platforms: ['android', 'ios'],
@@ -30,6 +31,10 @@ module.exports = () => {
     },
     android: {
       package: androidPackage,
+      adaptiveIcon: {
+        foregroundImage: './assets/adaptive-icon.png',
+        backgroundColor: '#e6b84a',
+      },
       ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
     },
     plugins: [['expo-notifications', { defaultChannel: 'reports' }], ['expo-dev-client', { launchMode: 'launcher' }], 'expo-status-bar', 'expo-secure-store', ['expo-image-picker', {
