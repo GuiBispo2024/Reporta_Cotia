@@ -1,7 +1,7 @@
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import * as SecureStore from 'expo-secure-store';
-import { clearPushBinding, detachPushOnLogout, installationId, loadPushBinding, savePushBinding, type PushBinding } from '../src/services/pushStorage';
+import { clearPushBinding, detachPushOnLogout, installationId, loadPushBinding, savePushBinding, preparePushAuthorization, preparePushAccount, confirmPushAuthorization, type PushBinding } from '../src/services/pushStorage';
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'd5b106a6-88a1-4bdb-bf68-a82feb696921' }));
 jest.mock('../src/config/environment', () => ({ getEnvironment: () => ({ appEnv: 'development', apiBaseUrl: 'https://api.invalid' }) }));
@@ -15,6 +15,62 @@ beforeEach(() => {
   jest.mocked(SecureStore.deleteItemAsync).mockImplementation(async key => { values.delete(key); });
 });
 afterAll(() => mock.restore());
+test('capacidade persistida antes do registro permite logout após expiração sem access token', async () => {
+  const revocationKey = await preparePushAuthorization(1, binding.installationId);
+  await savePushBinding({ ...binding, revocationKey }); mock.onPost('notifications/revoke').reply(204);
+  expect(await detachPushOnLogout(raw, undefined, 1, binding.apiBaseUrl)).toBe(true);
+  expect(mock.history.delete).toHaveLength(0);
+  expect(mock.history.post[0]?.headers?.Authorization).toBeUndefined();
+  expect(JSON.parse(mock.history.post[0]!.data)).toEqual({ installationId: binding.installationId, revocationKey });
+  expect(await loadPushBinding()).toBeNull();
+});
+test('troca de conta bloqueada enquanto revogação offline permanece pendente', async () => {
+  const revocationKey = await preparePushAuthorization(1, binding.installationId);
+  await savePushBinding({ ...binding, revocationKey }); mock.onPost('notifications/revoke').networkError();
+  expect(await detachPushOnLogout(raw, undefined, 1, binding.apiBaseUrl)).toBe(false);
+  await expect(preparePushAccount(raw, 'new-account-token', 2, binding.apiBaseUrl)).rejects.toThrow('desativar');
+  expect(await loadPushBinding()).toMatchObject({ userId: 1, enabled: false, pendingRemoval: true });
+  mock.onPost('notifications/revoke').reply(204);
+  await expect(preparePushAccount(raw, 'new-account-token', 2, binding.apiBaseUrl)).resolves.toBeUndefined();
+  expect(await loadPushBinding()).toBeNull();
+});
+test('tentativas sem confirmação preservam todas as capacidades; confirmação compacta o diário', async () => {
+  await preparePushAuthorization(1, binding.installationId, 'a'.repeat(64));
+  await preparePushAuthorization(1, binding.installationId, 'b'.repeat(64));
+  const stored = JSON.parse(values.get('reporta-push-revocation-development')!);
+  expect(stored.keys).toEqual(['a'.repeat(64), 'b'.repeat(64)]);
+  await confirmPushAuthorization('a'.repeat(64));
+  expect(JSON.parse(values.get('reporta-push-revocation-development')!).keys).toHaveLength(2);
+  await confirmPushAuthorization('b'.repeat(64));
+  expect(JSON.parse(values.get('reporta-push-revocation-development')!).keys).toEqual(['b'.repeat(64)]);
+});
+test('falha ao persistir tombstone não impede revogação de uma capacidade conhecida', async () => {
+  const revocationKey = await preparePushAuthorization(1, binding.installationId);
+  await savePushBinding({ ...binding, revocationKey });
+  jest.mocked(SecureStore.setItemAsync).mockRejectedValue(new Error('storage'));
+  mock.onPost('notifications/revoke').reply(204);
+  expect(await detachPushOnLogout(raw, undefined, 1, binding.apiBaseUrl)).toBe(true);
+  expect(mock.history.post).toHaveLength(1);
+  expect(await loadPushBinding()).toBeNull();
+});
+test('troca de conta cancelada durante leitura não revoga a conta atual', async () => {
+  const revocationKey = await preparePushAuthorization(1, binding.installationId);
+  await savePushBinding({ ...binding, revocationKey });
+  let active = true, release!: (value: string | null) => void;
+  jest.mocked(SecureStore.getItemAsync).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  const pending = preparePushAccount(raw, 'new-account-token', 2, binding.apiBaseUrl, () => active);
+  await Promise.resolve(); await Promise.resolve();
+  active = false; release(JSON.stringify({ ...binding, revocationKey }));
+  await expect(pending).rejects.toMatchObject({ code: 'PUSH_CANCELLED' });
+  expect(mock.history.post).toHaveLength(0); expect(await loadPushBinding()).toMatchObject({ userId: 1, enabled: true });
+});
+test('diário não transporta capacidade de revogação para outro destino de API', async () => {
+  await preparePushAuthorization(1, binding.installationId, 'a'.repeat(64));
+  const stored = JSON.parse(values.get('reporta-push-revocation-development')!);
+  values.set('reporta-push-revocation-development', JSON.stringify({ ...stored, apiBaseUrl: 'https://other.invalid' }));
+  await preparePushAuthorization(1, binding.installationId, 'b'.repeat(64));
+  expect(JSON.parse(values.get('reporta-push-revocation-development')!).keys).toEqual(['b'.repeat(64)]);
+});
 test('logout offline persiste cancelamento sem guardar credencial da conta', async () => {
   await savePushBinding(binding); mock.onDelete().networkError();
   await detachPushOnLogout(raw, 'old-access', 1, binding.apiBaseUrl);

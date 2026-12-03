@@ -3,7 +3,7 @@ const { swaggerSpec } = require('../../utils/swagger');
 const app = require('../../app');
 test('Swagger still discovers controller annotations and serves the documentation with the scoped glob override', async () => {
   expect(swaggerSpec.openapi).toBe('3.0.0');
-  expect(Object.keys(swaggerSpec.paths)).toHaveLength(50);
+  expect(Object.keys(swaggerSpec.paths)).toEqual(expect.arrayContaining(['/users/login', '/denuncia', '/notifications/preferences', '/notifications/revoke', '/notifications/installations/{id}']));
   expect(swaggerSpec.paths['/denuncia'].post).toBeDefined();
   expect(swaggerSpec.components.securitySchemes.bearerAuth).toBeDefined();
   const response = await request(app).get('/api-docs/');

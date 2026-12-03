@@ -1,9 +1,10 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { Op } = require('sequelize');
-const { sequelize, AuthSession, SessionRefreshToken } = require('../models/rel');
+const { sequelize, AuthSession, SessionRefreshToken, PushRevocation, User } = require('../models/rel');
 const UserRepository = require('../repositories/UserRepository');
 const AppError = require('../utils/AppError');
+const lifecycle = require('../notifications/deviceLifecycle');
 const IDLE_MS = 15 * 60 * 1000;
 const ABSOLUTE_MS = 8 * 60 * 60 * 1000;
 const ACCESS_SECONDS = 5 * 60;
@@ -59,6 +60,7 @@ class SessionService {
       if (!session || !stored || session.client !== client) return { error: expired() };
       if (stored.usedAt) {
         await session.update({ revokedAt: new Date() }, { transaction });
+        await lifecycle.disable({ userId: session.userId }, transaction);
         return { error: expired('REFRESH_REUSED') };
       }
       try { assertActive(session, user); } catch (error) { return { error }; }
@@ -84,16 +86,37 @@ class SessionService {
     });
   }
   static async revoke(sessionId) {
-    if (sessionId) await AuthSession.update({ revokedAt: new Date() }, { where: { id: sessionId } });
+    if (!sessionId) return;
+    await sequelize.transaction(async transaction => {
+      await AuthSession.update({ revokedAt: new Date() }, { where: { id: sessionId }, transaction });
+      await lifecycle.disable({ [Op.or]: [{ sessionId }, { authorizationSessionId: sessionId }] }, transaction);
+    });
   }
   static async end(token, client) {
     if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return;
     const found = await SessionRefreshToken.findByPk(hash(token));
     if (!found) return;
-    await AuthSession.update({ revokedAt: new Date() }, { where: { id: found.sessionId, client } });
+    await sequelize.transaction(async transaction => {
+      const [changed] = await AuthSession.update({ revokedAt: new Date() }, { where: { id: found.sessionId, client }, transaction });
+      if (changed) await lifecycle.disable({ [Op.or]: [{ sessionId: found.sessionId }, { authorizationSessionId: found.sessionId }] }, transaction);
+    });
   }
   static async pruneExpired() {
-    return AuthSession.destroy({ where: { expiresAt: { [Op.lte]: new Date() } } });
+    return sequelize.transaction(async transaction => {
+      const where = { expiresAt: { [Op.lte]: new Date() } };
+      const expired = await AuthSession.findAll({ where, transaction, lock: transaction.LOCK.UPDATE });
+      for (const session of expired) {
+        const user = await User.findByPk(session.userId, { transaction });
+        // Preserve a security revocation before removing its session evidence.
+        if (session.revokedAt || !user || Number(user.tokenVersion) !== Number(session.tokenVersion)) {
+          await lifecycle.disable({ [Op.or]: [{ sessionId: session.id }, { authorizationSessionId: session.id }] }, transaction);
+        }
+      }
+      const removed = await AuthSession.destroy({ where, transaction });
+      // Longer than the maximum 8h lifetime of an in-flight registration's session.
+      await PushRevocation.destroy({ where, transaction });
+      return removed;
+    });
   }
 }
 module.exports = SessionService;

@@ -7,6 +7,7 @@ const AppError = require('../utils/AppError')
 const { literal } = require('sequelize')
 const { validateAccount } = require('../utils/validateAccount')
 const SessionService = require('./SessionService')
+const pushLifecycle = require('../notifications/deviceLifecycle')
 
 function serializeAuthenticatedUser(user) {
   if (!user) return null
@@ -183,6 +184,7 @@ class UserService {
 
     const [rowsUpdate] = await UserRepository.update(userIdToken, updates);
     if (!rowsUpdate) throw new Error("Usuário não encontrado.");
+    if (changingEmail || changingPassword) await pushLifecycle.disable({ userId: userIdToken });
 
     // Busca usuário atualizado
     const updatedUser = await UserRepository.findByIdWithAccess(userIdToken);
@@ -224,6 +226,7 @@ class UserService {
     const user = await UserRepository.findById(userId)
     if (!user) throw new Error('Usuário não encontrado.')
     await UserRepository.update(userId, { tokenVersion: literal('"tokenVersion" + 1') })
+    await pushLifecycle.disable({ userId })
     return { message: 'Logout realizado com sucesso' }
   }
 

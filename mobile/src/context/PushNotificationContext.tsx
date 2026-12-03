@@ -3,8 +3,9 @@ import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { useAuth } from './AuthContext';
 import { getEnvironment } from '../config/environment';
-import { getPushPreferences, registerPushDevice, removePushDevice, setPushPreference, pushUuid, type PushPreferences } from '../services/notificationService';
-import { clearPushBinding, installationId, loadPushBinding, savePushBinding, type PushBinding } from '../services/pushStorage';
+import { getPushPreferences, getPushInstallation, registerPushDevice, removePushDevice, setPushPreference, pushUuid, type PushPreferences } from '../services/notificationService';
+import { clearPushBinding, installationId, loadPushBinding, savePushBinding, preparePushAuthorization, confirmPushAuthorization, revokePushAuthorization, revokePreparedPush, type PushBinding } from '../services/pushStorage';
+import { createHttpClient } from '../services/httpClient';
 import { toApiError } from '../utils/ApiError';
 import { bounded, PushStepError } from '../utils/pushAsync';
 type SDK = typeof import('expo-notifications');
@@ -19,6 +20,7 @@ export function parsePushIntent(data: unknown): string | null {
 export function PushNotificationProvider({ children }: { children: ReactNode }) {
   const { user, sessionId, client, restoring } = useAuth();
   const environment = useMemo(getEnvironment, []);
+  const revocationClient = useMemo(() => createHttpClient(environment), [environment]);
   const projectId = Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
   const supported = ['android', 'ios'].includes(Platform.OS) && Constants.executionEnvironment !== 'storeClient' && typeof projectId === 'string' && pushUuid.test(projectId);
   const [busy, setBusy] = useState(false), [enabled, setEnabled] = useState(false);
@@ -60,7 +62,15 @@ export function PushNotificationProvider({ children }: { children: ReactNode }) 
           console.info(JSON.stringify({ component: 'push-registration', step: name, status: error instanceof PushStepError ? error.code : 'FAILED', durationMs: Date.now() - started })); throw error;
         }
       };
-      const revoke = (device: { id: string; version: number }) => bounded('cleanup-device', () => removePushDevice(client, device.id, device.version, owner), 15000).then(() => {}, () => {});
+      let capability: { installationId: string; revocationKey: string } | undefined;
+      const revoke = (device: { id: string; version: number }) => {
+        // Expiring API credentials does not withdraw consent. Logout and account
+        // changes revoke via AuthContext/server using the prepared capability.
+        if (!sessionCurrent()) return Promise.resolve();
+        return bounded('cleanup-device', () => capability
+          ? revokePushAuthorization(revocationClient, capability, device.version)
+          : removePushDevice(client, device.id, device.version, owner), 15000).then(() => {}, () => {});
+      };
       let stage: 'api' | 'native' | 'token' | 'storage' = 'storage';
       try {
         let binding = await step('storage-binding', () => loadPushBinding()); if (!current()) return;
@@ -87,6 +97,8 @@ export function PushNotificationProvider({ children }: { children: ReactNode }) 
         }
         if (disable) {
           allowed.current = false; setEnabled(false);
+          // Also withdraw a registration whose HTTP response never arrived.
+          await step('api-withdraw-authorization', () => revokePreparedPush(revocationClient, owner, environment.apiBaseUrl), 15000);
           if (all) await step('api-disable-all', () => setPushPreference(client, false, owner, cancellation.signal), 15000);
           if (binding) {
             const previous = binding;
@@ -108,6 +120,7 @@ export function PushNotificationProvider({ children }: { children: ReactNode }) 
             ? 'Esta instalação não possui um identificador Expo válido. Atualize o aplicativo após a configuração do projeto.'
             : 'Esta versão do aplicativo não permite ativar notificações. Use a versão instalada do Reporta Cotia com suporte a notificações.'); return; }
         if (!consent && !(binding?.enabled && prefs.enabled)) { allowed.current = false; setEnabled(false); setMessage(''); return; }
+        if (!consent && !binding?.revocationKey) { allowed.current = false; setEnabled(false); setMessage('Ative novamente as notificações para permitir atualizações mesmo após a sessão expirar.'); return; }
         stage = 'native';
         const native = await step('native-sdk', sdk);
         if (Platform.OS === 'android') {
@@ -136,17 +149,21 @@ export function PushNotificationProvider({ children }: { children: ReactNode }) 
           setMessage('Permissão desativada. Você pode alterá-la nas configurações do aparelho.'); return;
         }
         const install = await step('storage-installation', () => installationId());
+        const revocationKey = await step('storage-authorization', () => preparePushAuthorization(owner, install, consent ? undefined : binding?.revocationKey, current));
+        capability = { installationId: install, revocationKey };
         stage = 'token';
         const devicePushToken = await step(Platform.OS === 'android' ? 'fcm-native-token' : 'native-token', () => native.getDevicePushTokenAsync(), 20000);
         const token = (await step('expo-token', () => native.getExpoPushTokenAsync({ projectId, devicePushToken }), 20000)).data;
         if (typeof token !== 'string' || !/^(?:ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$/.test(token)) throw new Error('EXPO_TOKEN_INVALID');
         if (!current()) return;
         stage = 'api';
-        const device = await step('api-registration', () => registerPushDevice(client, { installationId: install, expoPushToken: token, platform: Platform.OS as 'android' | 'ios', consent }, owner, cancellation.signal), 15000, revoke);
-        const next: PushBinding = { apiBaseUrl: environment.apiBaseUrl, userId: owner, deviceId: device.id, version: device.version, installationId: install, expoPushToken: token, platform: device.platform, enabled: device.enabled, pendingRemoval: false };
+        const registered = await step('api-installation', () => getPushInstallation(client, install, owner, cancellation.signal), 15000);
+        const device = await step('api-registration', () => registerPushDevice(client, { installationId: install, expoPushToken: token, platform: Platform.OS as 'android' | 'ios', consent, revocationKey, expectedVersion: registered?.version ?? 0, expectedPreferenceVersion: prefs.version }, owner, cancellation.signal), 15000, revoke);
+        const next: PushBinding = { apiBaseUrl: environment.apiBaseUrl, userId: owner, deviceId: device.id, version: device.version, installationId: install, expoPushToken: token, platform: device.platform, enabled: device.enabled, pendingRemoval: false, revocationKey };
         if (!current()) { await revoke(device); return; }
         stage = 'storage';
         try { await step('storage-save', () => savePushBinding(next, current)); } catch (error) { await revoke(device); throw error; }
+        await step('storage-confirm-authorization', () => confirmPushAuthorization(revocationKey, current));
         if (!current()) return;
         stage = 'api';
         const updated = await step('api-confirmation', () => getPushPreferences(client, owner, cancellation.signal), 15000);
@@ -183,13 +200,16 @@ export function PushNotificationProvider({ children }: { children: ReactNode }) 
     const result = queue.current.then(action, action); queue.current = result.catch(() => {});
     const tracked = result.finally(() => { cancellations.current.delete(cancellation); if (active.current?.promise === tracked) active.current = null; });
     active.current = { kind, promise: tracked }; return tracked;
-  }, [client, environment.apiBaseUrl, projectId, supported, sdk]);
+  }, [client, environment.apiBaseUrl, projectId, supported, sdk, revocationClient]);
   useEffect(() => {
     generation.current++; cancellations.current.forEach(controller => controller.abort()); queue.current = Promise.resolve(); active.current = null;
     allowed.current = false; setEnabled(false); setBusy(false); setPreferences(null); setMessage('');
     if (!user) {
       setPreferences(null);
-      if (sdkRef.current) { void sdkRef.current.dismissAllNotificationsAsync().catch(() => {}); sdkRef.current.clearLastNotificationResponse(); }
+      const epoch = generation.current;
+      void loadPushBinding().then(binding => {
+        if (alive.current && generation.current === epoch && !userRef.current) allowed.current = !!binding?.revocationKey && binding.enabled && !binding.pendingRemoval && binding.apiBaseUrl === environment.apiBaseUrl;
+      }).catch(() => {});
     } else if (!restoring) void perform(false);
   }, [user?.id, sessionId, restoring, perform]);
   useEffect(() => {
@@ -202,7 +222,7 @@ export function PushNotificationProvider({ children }: { children: ReactNode }) 
     let stopped = false; const subscriptions: { remove: () => void }[] = []; const seen = new Set<string>();
     void sdk().then(native => {
       if (stopped) return;
-      native.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: allowed.current && !!userRef.current, shouldShowList: allowed.current && !!userRef.current, shouldPlaySound: false, shouldSetBadge: false }) });
+      native.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: allowed.current, shouldShowList: allowed.current, shouldPlaySound: false, shouldSetBadge: false }) });
       const receive = (response: ReturnType<SDK['getLastNotificationResponse']>) => {
         if (!response || response.actionIdentifier !== native.DEFAULT_ACTION_IDENTIFIER) return;
         const id = parsePushIntent(response.notification.request.content.data);

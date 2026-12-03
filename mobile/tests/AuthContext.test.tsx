@@ -30,6 +30,16 @@ beforeEach(() => {
   jest.mocked(SecureStore.setItemAsync).mockResolvedValue(undefined); jest.mocked(SecureStore.deleteItemAsync).mockResolvedValue(undefined);
 });
 afterEach(() => { mock.restore(); rawMock.restore(); jest.useRealTimers(); });
+test.each([16 * 60000, 9 * 3600000, 24 * 3600000])('expiração natural após %i ms limpa API sem pedir logout ou retirar consentimento push', async elapsed => {
+  jest.useFakeTimers(); rawMock.onPost('users/login').reply(200, fixture());
+  const hook = renderHook(() => useAuth(), { wrapper: AuthProvider });
+  await waitFor(() => expect(hook.result.current.restoring).toBe(false));
+  await act(async () => { await hook.result.current.signIn(user.email, '123456'); });
+  await act(async () => { jest.setSystemTime(Date.now() + elapsed); await jest.advanceTimersByTimeAsync(1001); });
+  expect(hook.result.current.user).toBeNull();
+  expect(rawMock.history.post.map(request => request.url)).toEqual(['users/login']);
+  expect(rawMock.history.delete).toHaveLength(0);
+});
 test('login persiste apenas refresh e logout remove a credencial mesmo offline', async () => {
   rawMock.onPost('users/login').reply(200, fixture()); rawMock.onPost('users/session/end').networkError();
   render(<AuthProvider><Child /></AuthProvider>); await screen.findByText('Visitante');
@@ -110,11 +120,11 @@ test('requisições concorrentes renovam apenas uma vez e usam o novo access tok
   expect(rawMock.history.post.filter((request) => request.url === 'users/session/refresh')).toHaveLength(1);
   expect(mock.history.get.every((request) => request.headers?.Authorization === 'Bearer renewed')).toBe(true);
 });
-test('credencial expirada ao reabrir revoga a família sem tentar renová-la', async () => {
+test('credencial expirada ao reabrir limpa acesso sem revogar autorização push', async () => {
   jest.mocked(SecureStore.getItemAsync).mockResolvedValue(JSON.stringify({ ...fixture(), apiBaseUrl: 'http://localhost:5000', idleExpiresAt: new Date(Date.now() - 1000).toISOString() }));
   rawMock.onPost('users/session/end').reply(204);
   render(<AuthProvider><Child /></AuthProvider>); await screen.findByText('Visitante');
-  expect(rawMock.history.post).toHaveLength(1); expect(rawMock.history.post[0]?.url).toBe('users/session/end');
+  expect(rawMock.history.post).toHaveLength(0);
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('reporta-refresh-development');
 });
 

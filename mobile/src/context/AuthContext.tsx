@@ -7,11 +7,12 @@ import { createHttpClient } from '../services/httpClient';
 import { login, getMe, parseSession, parseUser, type Session, type User, type AccountUpdate } from '../services/authService';
 import { ApiError, toApiError } from '../utils/ApiError';
 import { SessionActivityContext } from './SessionActivityContext';
-import { detachPushOnLogout } from '../services/pushStorage';
+import { detachPushOnLogout, preparePushAccount } from '../services/pushStorage';
 import { managedImagePath } from '../utils/imageUrl';
 import type { ImageURISource } from 'react-native';
 
 const IDLE_MS = 15 * 60 * 1000;
+const naturalExpiry = (code: string) => code === 'SESSION_EXPIRED' || code === 'INACTIVITY_TIMEOUT';
 type Auth = { user: User | null; sessionId?: string; client: AxiosInstance; restoring: boolean; notice: string;
   signIn: (email: string, password: string) => Promise<void>; signOut: () => Promise<void>;
   updateAccount: (input: AccountUpdate) => Promise<void>; reloadProfile: () => Promise<void>; imageSource?: (uri: string) => Promise<ImageURISource> };
@@ -48,20 +49,22 @@ export function AuthProvider({ children }: PropsWithChildren) {
     current.current = next; refreshToken.current = next.refreshToken; setSession(next);
     if (!same) { dirty.current = false; lastSent.current = Date.now(); warned.current = false; }
   }
-  function clear(reason: string) {
-    void detachPushOnLogout(raw, current.current?.token, current.current?.user.id, environment.apiBaseUrl).catch(() => {});
+  function clear(reason: string, withdrawPush = true) {
+    if (withdrawPush) void detachPushOnLogout(raw, current.current?.token, current.current?.user.id, environment.apiBaseUrl).catch(() => {});
     epoch.current += 1; current.current = null; refreshToken.current = null; dirty.current = false;
     setSession(null); setNotice(reason);
     void writeStorage(() => SecureStore.deleteItemAsync(storageKey)).catch(() => {});
   }
   async function end(reason = '') {
     const token = refreshToken.current;
-    clear(reason);
+    const withdrawal = detachPushOnLogout(raw, current.current?.token, current.current?.user.id, environment.apiBaseUrl);
+    clear(reason, false);
+    if (!await withdrawal.catch(() => false)) setNotice('Você saiu. A desativação das notificações está pendente de conexão; tente novamente antes de trocar de conta.');
     if (token) await raw.post('users/session/end', { refreshToken: token }).catch(() => {});
   }
   function checkDeadline() {
     if (current.current && Date.now() >= deadline.current) {
-      void end(Date.now() >= absolute.current ? 'Sua sessão atingiu o tempo máximo. Entre novamente.' : 'Sua sessão foi encerrada após 15 minutos de inatividade. Entre novamente.');
+      clear(Date.now() >= absolute.current ? 'Sua sessão atingiu o tempo máximo. Entre novamente.' : 'Sua sessão foi encerrada após 15 minutos de inatividade. Entre novamente.', false);
       throw new ApiError('Sessão encerrada por inatividade.', 'INACTIVITY_TIMEOUT', 401);
     }
   }
@@ -78,7 +81,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         if (originalEpoch !== epoch.current) throw new ApiError('Sessão encerrada.', 'SESSION_REVOKED', 401);
         commit(next); return next;
       })().catch((error: unknown) => {
-        if (originalEpoch === epoch.current && toApiError(error).status === 401) clear('Sua sessão expirou. Entre novamente.');
+        if (originalEpoch === epoch.current && toApiError(error).status === 401) clear('Sua sessão expirou. Entre novamente.', !naturalExpiry(toApiError(error).code));
         throw error;
       }).finally(() => { refreshing.current = null; });
     }
@@ -115,7 +118,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       await save(next);
       if (originalEpoch === epoch.current) commit(next);
     } catch (error) {
-      if (originalEpoch === epoch.current && toApiError(error).status === 401) clear('Sua sessão expirou. Entre novamente.');
+      if (originalEpoch === epoch.current && toApiError(error).status === 401) clear('Sua sessão expirou. Entre novamente.', !naturalExpiry(toApiError(error).code));
       throw error;
     } finally { sending.current = false; }
   }
@@ -145,7 +148,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (normalized.status === 401 && current.current && normalized.code === 'SESSION_EXPIRED' && config && !config.retried) {
         await access(true); return client.request({ ...config, retried: true } as typeof config);
       }
-      if (normalized.status === 401 && current.current) clear('Sua sessão expirou. Entre novamente.');
+      if (normalized.status === 401 && current.current) clear('Sua sessão expirou. Entre novamente.', !naturalExpiry(normalized.code));
       return Promise.reject(error);
     });
     return () => { client.interceptors.request.eject(request); client.interceptors.response.eject(response); };
@@ -167,16 +170,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
         }
         if (!Number.isFinite(Date.parse(credential.idleExpiresAt)) || Date.parse(credential.idleExpiresAt) <= Date.now()
           || !Number.isFinite(Date.parse(credential.sessionExpiresAt)) || Date.parse(credential.sessionExpiresAt) <= Date.now()) {
-          // Revogar também a família no servidor, inclusive se esse refresh antigo já foi usado.
-          await raw.post('users/session/end', { refreshToken: credential.refreshToken }).catch(() => {});
+          // Natural expiry clears API credentials, not persistent push consent.
           await writeStorage(() => SecureStore.deleteItemAsync(storageKey));
           if (active) setNotice('Sua sessão expirou por inatividade ou tempo máximo. Entre novamente.');
           return;
         }
         refreshToken.current = credential.refreshToken;
         if (active) await refresh();
-      } catch {
-        if (active) clear('Não foi possível restaurar sua sessão. Entre novamente.');
+      } catch (error) {
+        const failure = toApiError(error);
+        if (active) clear('Não foi possível restaurar sua sessão. Entre novamente.', failure.status === 401 && !naturalExpiry(failure.code));
       } finally { if (active) setRestoring(false); }
     })();
     return () => { active = false; epoch.current += 1; };
@@ -204,6 +207,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
   async function signIn(email: string, password: string) {
     const originalEpoch = ++epoch.current;
     const next = await login(raw, email, password);
+    if (originalEpoch !== epoch.current) throw new ApiError('Login cancelado.', 'SESSION_REVOKED');
+    if (current.current && current.current.user.id !== next.user.id && refreshToken.current) {
+      await raw.post('users/session/end', { refreshToken: refreshToken.current });
+    }
+    try { await preparePushAccount(raw, next.token, next.user.id, environment.apiBaseUrl, () => originalEpoch === epoch.current); }
+    catch (error) { await raw.post('users/session/end', { refreshToken: next.refreshToken }).catch(() => {}); throw error; }
     if (originalEpoch !== epoch.current) throw new ApiError('Login cancelado.', 'SESSION_REVOKED');
     await save(next);
     if (originalEpoch !== epoch.current) throw new ApiError('Login cancelado.', 'SESSION_REVOKED');

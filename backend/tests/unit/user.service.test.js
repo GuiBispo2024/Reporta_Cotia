@@ -2,6 +2,8 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 jest.mock('../../repositories/UserRepository'); // ajusta o path conforme seu projeto
 jest.mock('../../services/SessionService');
+jest.mock('../../notifications/deviceLifecycle', () => ({ disable: jest.fn().mockResolvedValue(undefined) }));
+const pushLifecycle = require('../../notifications/deviceLifecycle');
 const SessionService = require('../../services/SessionService');
 const UserRepository = require('../../repositories/UserRepository');
 const UserService = require('../../services/UserService'); // ajuste path se necessário
@@ -157,6 +159,7 @@ describe('UserService (unit)', () => {
     expect(UserRepository.findById).toHaveBeenCalled();
     expect(UserRepository.update).toHaveBeenCalled();
     expect(SessionService.create).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), 'mobile');
+    expect(pushLifecycle.disable).toHaveBeenCalledWith({ userId: 1 });
     expect(result).toHaveProperty("token", "TOKEN_ATUALIZADO");
     expect(result.user.roles).toEqual(['CITIZEN']);
     expect(result.user.permissions).toEqual(['denuncia.create']);

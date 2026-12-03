@@ -3,6 +3,7 @@ const { Op } = require('sequelize');
 const { NotificationDelivery, NotificationEvent, PushDevice, PushPreference, AuthSession, User, Denuncia } = require('../models/rel');
 const templates = require('./templates');
 const { ExpoPushProvider, safeCode } = require('./ExpoPushProvider');
+const lifecycle = require('./deviceLifecycle');
 const LEASE_MS = 60000, MAX_ATTEMPTS = 5, MAX_RECEIPT_ATTEMPTS = 12;
 const backoff = attempts => Math.min(3600000, 30000 * 2 ** Math.max(0, attempts - 1));
 const due = now => ({ [Op.lte]: new Date(now) });
@@ -16,10 +17,13 @@ async function recipient(delivery, now) {
   const device = delivery.pushDeviceId && await PushDevice.findByPk(delivery.pushDeviceId);
   if (!event || !device || !device.enabled || event.userId !== device.userId || device.version !== delivery.deviceVersion) return null;
   const [preference, session, user, report] = await Promise.all([
-    PushPreference.findByPk(event.userId), AuthSession.findByPk(device.sessionId), User.findByPk(event.userId), Denuncia.findByPk(event.denunciaId)
+    PushPreference.findByPk(event.userId), device.sessionId ? AuthSession.findByPk(device.sessionId) : null, User.findByPk(event.userId), Denuncia.findByPk(event.denunciaId)
   ]);
-  if (!preference?.enabled || !session || session.revokedAt || +new Date(session.expiresAt) <= now || session.userId !== event.userId
-    || !user || user.tokenVersion !== session.tokenVersion || !report || report.userId !== event.userId || !templates[event.eventType]) return null;
+  if (!lifecycle.eligible(device, user, session, now)) {
+    await lifecycle.disable({ id: device.id, version: device.version });
+    return null;
+  }
+  if (!preference?.enabled || !report || report.userId !== event.userId || !templates[event.eventType]) return null;
   return { event, device };
 }
 async function claim(row, status, claimedStatus, now) {

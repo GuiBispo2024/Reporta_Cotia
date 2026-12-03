@@ -10,8 +10,8 @@ import * as native from 'expo-notifications';
 jest.mock('../src/context/AuthContext', () => ({ useAuth: jest.fn() }));
 jest.mock('../src/config/environment', () => ({ getEnvironment: () => ({ appEnv: 'development', apiBaseUrl: 'http://localhost:5000' }) }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { executionEnvironment: 'bare', easConfig: { projectId: 'e5b106a6-88a1-4bdb-bf68-a82feb696921' } } }));
-jest.mock('../src/services/pushStorage', () => ({ loadPushBinding: jest.fn(), savePushBinding: jest.fn(), clearPushBinding: jest.fn(), installationId: jest.fn() }));
-jest.mock('../src/services/notificationService', () => ({ ...jest.requireActual('../src/services/notificationService'), getPushPreferences: jest.fn(), registerPushDevice: jest.fn(), removePushDevice: jest.fn(), setPushPreference: jest.fn() }));
+jest.mock('../src/services/pushStorage', () => ({ loadPushBinding: jest.fn(), savePushBinding: jest.fn(), clearPushBinding: jest.fn(), installationId: jest.fn(), preparePushAuthorization: jest.fn(), confirmPushAuthorization: jest.fn(), revokePushAuthorization: jest.fn(), revokePreparedPush: jest.fn() }));
+jest.mock('../src/services/notificationService', () => ({ ...jest.requireActual('../src/services/notificationService'), getPushInstallation: jest.fn(), getPushPreferences: jest.fn(), registerPushDevice: jest.fn(), removePushDevice: jest.fn(), setPushPreference: jest.fn() }));
 jest.mock('expo-notifications', () => ({
   DEFAULT_ACTION_IDENTIFIER: 'default', AndroidImportance: { DEFAULT: 3, NONE: 0 }, IosAuthorizationStatus: { PROVISIONAL: 3 },
   getNotificationChannelAsync: jest.fn(),
@@ -28,6 +28,11 @@ beforeEach(() => {
   auth = { user: { id: 1 } } as any; jest.mocked(useAuth).mockImplementation(() => auth);
   jest.mocked(storage.loadPushBinding).mockResolvedValue(null); jest.mocked(storage.installationId).mockResolvedValue(id);
   jest.mocked(storage.savePushBinding).mockResolvedValue(undefined);
+  jest.mocked(storage.preparePushAuthorization).mockResolvedValue('a'.repeat(64));
+  jest.mocked(storage.confirmPushAuthorization).mockResolvedValue(undefined);
+  jest.mocked(storage.revokePreparedPush).mockResolvedValue(undefined);
+  jest.mocked(storage.revokePushAuthorization).mockResolvedValue(undefined);
+  jest.mocked(api.getPushInstallation).mockResolvedValue(null);
   jest.mocked(api.getPushPreferences).mockResolvedValue({ enabled: true, devices: [device] });
   jest.mocked(api.registerPushDevice).mockResolvedValue(device);
   jest.mocked(native.getPermissionsAsync).mockResolvedValue({ granted: false } as any);
@@ -39,6 +44,27 @@ beforeEach(() => {
 });
 afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
 const wrapper = ({ children }: any) => <PushNotificationProvider>{children}</PushNotificationProvider>;
+test('vínculo legado exige nova ativação explícita para autorização persistente', async () => {
+  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 1, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false });
+  const view = renderHook(usePushNotifications, { wrapper });
+  await waitFor(() => expect(view.result.current.message).toContain('Ative novamente'));
+  expect(api.registerPushDevice).not.toHaveBeenCalled(); expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
+});
+test('visitante com consentimento persistente pode ver mensagem genérica; detalhes continuam dependentes de login', async () => {
+  auth = { user: null } as any;
+  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 1, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false, revocationKey: 'a'.repeat(64) });
+  renderHook(usePushNotifications, { wrapper });
+  await waitFor(() => expect(native.setNotificationHandler).toHaveBeenCalled());
+  const handler = jest.mocked(native.setNotificationHandler).mock.calls.at(-1)![0]!;
+  await waitFor(async () => expect(await handler.handleNotification({} as any)).toMatchObject({ shouldShowBanner: true }));
+  expect(api.registerPushDevice).not.toHaveBeenCalled();
+});
+test('desativação revoga também registro pendente sem binding confirmado', async () => {
+  const view = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(view.result.current.busy).toBe(false));
+  await act(() => view.result.current.disable());
+  expect(storage.revokePreparedPush).toHaveBeenCalledWith(expect.anything(), 1, 'http://localhost:5000');
+  expect(view.result.current.busy).toBe(false);
+});
 test('inicialização não pede permissão; ativação explícita cria canal antes do pedido', async () => {
   const { result } = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(api.getPushPreferences).toHaveBeenCalled());
   expect(native.requestPermissionsAsync).not.toHaveBeenCalled(); expect(api.registerPushDevice).not.toHaveBeenCalled();
@@ -76,7 +102,7 @@ test('visitante nunca registra dispositivo; cold start aceita somente evento vá
   expect(result.current.pendingEvent).toBeNull();
 });
 test('rotação usa token Expo renovado e não token FCM recebido pelo listener', async () => {
-  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 1, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false });
+  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 1, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false, revocationKey: 'a'.repeat(64) });
   jest.mocked(api.getPushPreferences).mockResolvedValue({ enabled: true, devices: [device] });
   jest.mocked(native.getPermissionsAsync).mockResolvedValue({ granted: true } as any);
   const { result } = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(result.current.enabled).toBe(true));
@@ -101,7 +127,7 @@ test('iOS com permissão provisória permite ativar; limpeza remove handler', as
   view.unmount(); expect(jest.mocked(native.setNotificationHandler).mock.calls.at(-1)?.[0]).toBeNull();
 });
 test('vínculo da conta anterior é transferido desativado e removido antes de nova ativação', async () => {
-  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 2, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false });
+  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 2, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false, revocationKey: 'a'.repeat(64) });
   jest.mocked(api.registerPushDevice).mockResolvedValue({ ...device, enabled: false, version: 2 });
   renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(api.removePushDevice).toHaveBeenCalledWith(undefined, id, 2, 1, expect.any(AbortSignal)));
   expect(api.registerPushDevice).toHaveBeenCalledWith(undefined, expect.objectContaining({ consent: false }), 1, expect.any(AbortSignal)); expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
@@ -168,7 +194,7 @@ test('armazenamento indisponível compensa registro e não acusa falha de rede',
   await waitFor(() => expect(api.getPushPreferences).toHaveBeenCalled());
   jest.mocked(storage.savePushBinding).mockRejectedValueOnce(new Error('storage'));
   await act(() => result.current.enable());
-  expect(api.removePushDevice).toHaveBeenCalledWith(undefined, id, 1, 1);
+  expect(storage.revokePushAuthorization).toHaveBeenCalledWith(expect.anything(), { installationId: id, revocationKey: 'a'.repeat(64) }, 1);
   expect(result.current.enabled).toBe(false);
   expect(result.current.message).toContain('salvar');
 });
@@ -189,7 +215,7 @@ test('retorno das configurações revalida permissão e remove vínculo bloquead
   const { result } = renderHook(usePushNotifications, { wrapper });
   await waitFor(() => expect(api.getPushPreferences).toHaveBeenCalled());
   await act(() => result.current.enable());
-  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 1, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false });
+  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 1, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false, revocationKey: 'a'.repeat(64) });
   jest.mocked(api.getPushPreferences).mockResolvedValue({ enabled: true, devices: [device] });
   jest.mocked(native.getPermissionsAsync).mockResolvedValue({ granted: false } as any);
   await act(async () => { listener.mock.calls[0]![1]('active'); });
@@ -262,11 +288,25 @@ test('registro API tardio é compensado por versão e não salva vínculo nem at
   await act(async () => { await jest.advanceTimersByTimeAsync(15001); await operation; });
   await act(async () => { finish(device); });
   expect(view.result.current.busy).toBe(false); expect(view.result.current.enabled).toBe(false);
-  expect(storage.savePushBinding).not.toHaveBeenCalled(); expect(api.removePushDevice).toHaveBeenCalledWith(undefined, id, 1, 1);
+  expect(storage.savePushBinding).not.toHaveBeenCalled(); expect(storage.revokePushAuthorization).toHaveBeenCalledWith(expect.anything(), { installationId: id, revocationKey: 'a'.repeat(64) }, 1);
+});
+test('expiração e nova autenticação durante registro não revogam consentimento em resposta tardia', async () => {
+  const view = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(view.result.current.busy).toBe(false));
+  let finish!: (value: typeof device) => void;
+  jest.mocked(api.registerPushDevice).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  let operation!: Promise<void>; act(() => { operation = view.result.current.enable(); });
+  await waitFor(() => expect(api.registerPushDevice).toHaveBeenCalled());
+  auth = { ...auth, user: null } as any; view.rerender({});
+  await act(async () => { await Promise.resolve(); });
+  auth = { ...auth, user: { id: 1 }, sessionId: 'new-session' } as any; view.rerender({});
+  await act(async () => { finish(device); await operation; });
+  expect(storage.revokePushAuthorization).not.toHaveBeenCalled();
+  expect(storage.savePushBinding).not.toHaveBeenCalled();
+  expect(view.result.current.busy).toBe(false);
 });
 
 test('desativação global não tenta remover novamente a versão antiga já desativada pelo backend', async () => {
-  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 1, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false });
+  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 1, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false, revocationKey: 'a'.repeat(64) });
   jest.mocked(native.getPermissionsAsync).mockResolvedValue({ granted: true } as any);
   const view = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(view.result.current.enabled).toBe(true));
   jest.mocked(api.removePushDevice).mockClear();
@@ -277,7 +317,7 @@ test('desativação global não tenta remover novamente a versão antiga já des
 });
 
 test('falha do armazenamento não impede tentativa de revogar consentimento no servidor', async () => {
-  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 1, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false });
+  jest.mocked(storage.loadPushBinding).mockResolvedValue({ apiBaseUrl: 'http://localhost:5000', userId: 1, installationId: id, deviceId: id, version: 1, expoPushToken: 'old', platform: 'android', enabled: true, pendingRemoval: false, revocationKey: 'a'.repeat(64) });
   jest.mocked(native.getPermissionsAsync).mockResolvedValue({ granted: true } as any);
   const view = renderHook(usePushNotifications, { wrapper }); await waitFor(() => expect(view.result.current.enabled).toBe(true));
   jest.mocked(storage.savePushBinding).mockRejectedValueOnce(new Error('storage'));
