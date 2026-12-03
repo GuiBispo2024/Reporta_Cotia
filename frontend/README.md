@@ -1,46 +1,21 @@
-# Frontend — preparação mobile
+# Reporta Cotia Web
 
-O frontend React continua atendendo desktop e celular com a mesma API. Esta etapa
-adiciona navegação inferior abaixo de 768 px para usuários conectados, controles
-de toque, áreas seguras da tela, menu recolhível controlado pelo React e metadados
-de instalação. Os ícones PNG são derivados de `frontend/public/reporta-cotia-logo.svg`.
+Aplicação React 19 com React Router, Axios e Leaflet. [Aplicação publicada](https://reporta-cotia.vercel.app/), [guia principal](../README.md), [arquitetura](../docs/ARQUITETURA.md) e [testes](../docs/TESTES.md).
 
-No celular, o menu superior “Mais” reúne Indicadores, Comunidade, Moderação
-(conforme permissão), Configurações e Sair. Início, Denunciar, Minhas denúncias e
-Perfil ficam na barra inferior, sem repetição no menu superior. O menu abre sobre
-o conteúdo, fecha ao navegar ou tocar fora e aceita Escape com retorno do foco.
-O botão flutuante de denúncia é ocultado onde a barra inferior já oferece a ação.
+## Desenvolvimento
 
-Os gráficos e boards comunitários usam uma coluna no celular. A tabela mensal
-tem rolagem própria, foco por teclado e orientação de uso, sem alargar a página.
-O painel de compartilhamento fica limitado à tela e acima da navegação inferior.
+Usar Node 24 LTS e npm. Instalar com `npm ci` nesta pasta. Criar `.env.local` com `REACT_APP_API_URL=http://localhost:8081`, apontando para um backend local configurado separadamente. Executar `npm start`; a interface abre em `http://localhost:3000`. `npm test -- --watchAll=false --runInBand` executa os testes e `npm run build` gera `build/`.
 
-O formulário destaca o GPS e mantém as coordenadas em uma seção opcional. A busca
-tem limites de espera e mantém o endereço manual disponível se o GPS falhar.
-O seletor de imagens indica os formatos aceitos pela API; não converte HEIC.
+Em produção, o cliente usa `/api`. [vercel.json](vercel.json) encaminha para a API Azure e faz fallback para a SPA. O proxy de mesma origem permite o cookie de refresh; não usar URLs diretas de outro site para contornar esse fluxo. `REACT_APP_*` entra no bundle público e não deve conter segredos. [Deploy](../docs/DEPLOY.md) documenta Vercel, CORS e validação pós-publicação.
 
-## Validação no navegador e no aparelho
+## Funcionalidades e acesso
 
-1. Execute o frontend com `cd frontend` e `npm start`, com a API configurada.
-2. Use o modo dispositivo do navegador em larguras de 320, 360, 390 e 768 px,
-   além do desktop em 1280 px. Confira rolagem, zoom, foco e abertura do teclado.
-3. Em homologação HTTPS, teste Android/Chrome e iPhone/Safari: entrar, abrir e
-   fechar o menu, usar os atalhos, preencher uma denúncia, escolher fotos,
-   permitir/negar GPS, enviar e consultar o andamento. Use dados fictícios.
-4. Confira que a barra inferior e o botão de acessibilidade não cobrem o fim do
-   conteúdo. Teste texto ampliado, alto contraste, modo escuro e orientação horizontal.
-   Nos indicadores, inclua uma série com muitos meses, nomes longos e o board
-   comunitário; a rolagem horizontal deve ficar somente dentro da tabela mensal.
-5. Inspecione o manifest e os ícones no painel Application do navegador e teste
-   adicionar à tela inicial conforme o suporte de cada navegador.
+Feed público, filtros, detalhes, interações, criação/edição/exclusão permitida, conta/avatar e recuperação de senha. Moderação, resolução, verificação geográfica, histórico, gestão de papéis e auditorias exigem as permissões da API. Os [boards](../docs/boards/README.md) reúnem visão pessoal/comunitária/analítica e exportações; consultar também o [catálogo de indicadores](../docs/analytics/catalogo.md).
 
-Para acesso pelo IP da máquina, configure a URL da API acessível pelo celular e
-autorize a origem do frontend em `CORS_ORIGINS`. `localhost` no celular aponta
-para o próprio aparelho. Prefira homologação HTTPS para validar geolocalização.
+Access JWT/perfil ficam em memória; refresh usa cookie HttpOnly. A sessão expira por inatividade/limite absoluto e não deve ser prolongada por consultas automáticas. Papéis exibidos no cliente não substituem autorização no backend. Imagens privadas são obtidas pela API confiável e URLs temporárias em memória são revogadas ao trocar sessão/desmontar.
 
-## Limites desta etapa
+## Interface e identidade
 
-Não há service worker, envio offline, rascunhos persistentes, notificações push ou
-projeto Android/iOS. A instalação depende do navegador; o manifest não oferece
-funcionamento offline. Um futuro Capacitor poderá consumir o build web, com
-configuração específica de origem, permissões e integração nativa.
+Menu recolhível, navegação inferior no celular, áreas seguras e controles de toque mantêm a mesma solução responsiva. Mapa interativo é da Web, com pontos públicos autorizados; a [política geográfica](../docs/geography/README.md) diferencia aproximação e verificação moderada. A logo original é [reporta-cotia-logo.svg](public/reporta-cotia-logo.svg); não redesenhar nem distorcer ao derivar assets mobile.
+
+Manifest e ícones permitem identificação no navegador, mas não oferecem funcionamento offline ou push Web. Para homologação, conferir fonte ampliada, teclado, foco, contraste, navegação por gestos e cliques duplicados, além de login, cookie/proxy e autorização de imagens. Testes automatizados e build não são aprovação visual ou física. Esta revisão documental não executou nova homologação.

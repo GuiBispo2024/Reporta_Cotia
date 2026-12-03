@@ -1,12 +1,12 @@
-# Boards — primeira versão
+# Contratos dos boards
 
-Implementação incremental na branch `feat/boards`. Nesta versão, o board acompanha as denúncias; mudanças de status continuam nos fluxos de moderação existentes.
+O board acompanha as denúncias; mudanças de status continuam nos fluxos de moderação autorizados. Este guia descreve contratos implementados na branch `mrcatt`.
 
-> Atualização da sprint analítica: resumo, distribuições, médias, evolução e comparação agora usam a última carga persistida. Consulte o [catálogo](../analytics/catalogo.md) e o [modelo, operação e roteiro de teste](../analytics/operacao.md). Cartões, mapas, exportação e operação da moderação continuam operacionais. As regras abaixo de atualização/distribuição foram ajustadas para essa separação.
+Consulte o [catálogo](../analytics/catalogo.md) e a [operação analítica](../analytics/operacao.md) para fontes e horários: o resumo/categorias públicos são operacionais; séries/métricas usam a carga. Cartões, mapas, exportação e operação da moderação consultam dados atuais.
 
 ## API
 
-Atualização de 14/11/2026, [Etapa 4 mobile](../../mobile/delivery/stage-4-community-map.md): `GET /community` é uma leitura anônima mínima de aprovadas atuais, com indicadores/categorias e até 500 pontos aproximados. O router `/boards` continua autenticado. No board público e em `/boards/public/indicators`, resumo e categorias passam a usar dados operacionais aprovados atuais (`summarySource=live`, `summaryGeneratedAt`); séries e demais distribuições permanecem na carga analítica. Coordenadas individuais e endereços nas projeções públicas foram generalizados no servidor, também para os clientes web. Nenhum dado original foi alterado no banco.
+`GET /community` é uma leitura anônima mínima de aprovadas atuais, com indicadores/categorias e até 500 pontos autorizados. O router `/boards` é autenticado. No board público e em `/boards/public/indicators`, resumo e categorias usam dados operacionais aprovados atuais (`summarySource=live`, `summaryGeneratedAt`); séries e demais distribuições permanecem na carga analítica. A [política geográfica](../geography/README.md) rege coordenadas e endereços das projeções públicas, sem modificar originais no banco.
 
 - `GET /boards/mine`: requer sessão; consulta apenas denúncias do usuário autenticado.
 - `GET /boards/public`: requer `dashboard.public.view`; apresenta somente denúncias aprovadas e indicadores comunitários por categoria, setor, bairro e localização.
@@ -36,13 +36,9 @@ O campo `trend` apresenta a quantidade mensal de denúncias nos últimos 12 mese
 
 Cada resposta inclui `generatedAt`, a hora da resposta. Nos boards comunitário e analítico, a interface mostra `lastUpdatedAt`, que corresponde à última carga concluída e não muda ao recarregar a página. Antes da primeira carga, `status=not_processed` e a interface informa que os indicadores aguardam processamento. O board pessoal mantém a data de consulta operacional.
 
-## Etapas
+## Fontes e privacidade
 
-1. API, validação, isolamento dos dados e testes de integração.
-2. Board pessoal com indicadores, colunas, paginação e detalhes.
-3. Board analítico com filtros por categoria, setor, bairro e período, além de distribuições que respeitam a permissão existente.
-4. API do board comunitário, limitada a dados aprovados e preparada para visualização geográfica.
-5. Mapa das denúncias com coordenadas nas visões comunitária e analítica.
+O resumo e categorias públicos usam aprovadas atuais (`summarySource=live`); séries e métricas mantêm a carga analítica. A visão analítica usa indicadores persistidos e cartões operacionais. Consulte o [catálogo](../analytics/catalogo.md), a [operação da carga](../analytics/operacao.md) e a [política geográfica](../geography/README.md) para diferenças de recorte, tempo e precisão. `GET /community` é uma consulta anônima distinta dos boards autenticados.
 
 ## Interface
 
@@ -64,4 +60,4 @@ Cada resposta inclui `generatedAt`, a hora da resposta. Nos boards comunitário 
 - O mapa possui controles de zoom em português, navegação por teclado, instrução acessível, reajuste ao redimensionar a tela e animações reduzidas conforme a preferência do sistema. Em telas pequenas, legenda, resumo e mapa são reorganizados sem rolagem horizontal.
 - No celular e com texto ampliado, as colunas são empilhadas. Os boards usam os temas e recursos globais de acessibilidade.
 
-As cinco etapas acima e a exportação analítica estão implementadas. Não há arraste de cartões nem edição de status nesta primeira versão.
+Os boards não permitem arraste de cartões nem edição de status. Resolução e moderação usam seus fluxos autorizados próprios. Resultados de testes e homologação são documentados separadamente em [TESTES.md](../TESTES.md).
