@@ -81,10 +81,43 @@ describe('Boards pessoais e analíticos', () => {
     expect(response.body).not.toHaveProperty('moderation');
     expect(response.body).not.toHaveProperty('comparison');
     expect(response.body).not.toHaveProperty('categoryTrend');
-    expect(JSON.stringify(response.body)).not.toMatch(/"latitude"|"longitude"/);
+    for (const report of response.body.columns.flatMap(column => column.reports)) {
+      expect(report.locationPrecision).toBe(2);
+      expect(report.latitude).toBe(Number(report.latitude.toFixed(2)));
+      expect(report.longitude).toBe(Number(report.longitude.toFixed(2)));
+      expect(report).not.toHaveProperty('locationVerification');
+    }
     expect(JSON.stringify(response.body)).not.toContain('Minha pendente');
     expect(JSON.stringify(response.body)).not.toContain('Privada de outro autor');
     expect((await get('/boards/public', citizen, { column: 'rejeitada' })).status).toBe(400);
+  });
+  test('contrato do resumo mobile mantém totais globais com uma coluna limitada e ignora outro proprietário', async () => {
+    const created = await Denuncia.bulkCreate([
+      { titulo: 'Andamento temporário', status: 'aprovada', resolucaoStatus: 'em_andamento' },
+      { titulo: 'Rejeitada temporária', status: 'rejeitada', resolucaoStatus: 'aberta' },
+    ].map(report => ({ ...report, descricao: 'Teste do board mobile', localizacao: 'Cotia', categoria: 'Outros', userId: citizen.id })));
+    try {
+      const complete = await get('/boards/mine', citizen);
+      const limited = await get('/boards/mine', citizen, { column: 'pendente', limit: 1, userId: other.id });
+      expect(limited.status).toBe(200);
+      expect(limited.body.scope).toBe('mine');
+      expect(limited.body.summary).toEqual(complete.body.summary);
+      expect(limited.body.summary).toMatchObject({ total: 7, pendente: 1, approved: 5, rejeitada: 1, em_andamento: 1, resolvida: 1 });
+      expect(limited.body.columns).toHaveLength(1);
+      expect(limited.body.columns[0]).toMatchObject({ key: 'pendente', total: 1 });
+      expect(limited.body.columns[0].reports).toHaveLength(1);
+      expect(JSON.stringify(limited.body)).not.toContain('Privada de outro autor');
+      await created[0].update({ resolucaoStatus: 'resolvida' });
+      const refreshed = await get('/boards/mine', citizen, { column: 'pendente', limit: 1 });
+      expect(refreshed.body.summary).toMatchObject({ total: 7, approved: 5, em_andamento: 0, resolvida: 2 });
+    } finally {
+      await Denuncia.destroy({ where: { id: created.map(report => report.id) } });
+    }
+  });
+  test('conta autenticada sem denúncias recebe zeros no contrato mobile', async () => {
+    const response = await get('/boards/mine', auditor, { column: 'pendente', limit: 1 });
+    expect(response.status).toBe(200);
+    expect(response.body.summary).toMatchObject({ total: 0, pendente: 0, approved: 0, rejeitada: 0, em_andamento: 0, resolvida: 0 });
   });
   test('mapas de calor respeitam escopo, filtros, permissões e privacidade', async () => {
     expect((await request(app).get('/boards/public/heatmap')).status).toBe(401);
@@ -96,7 +129,7 @@ describe('Boards pessoais e analíticos', () => {
       scope: 'public',
       cells: [{ latitude: -23.6, longitude: -46.92, total: 3 }],
       summary: { cells: 1, representedReports: 3, maxIntensity: 3, truncated: false },
-      privacy: { coordinatePrecision: 3, minimumReportsPerCell: 3 }
+      privacy: { coordinatePrecision: 2, minimumReportsPerCell: 3 }
     });
     expect(Number.isNaN(Date.parse(publicResponse.body.generatedAt))).toBe(false);
     expect(JSON.stringify(publicResponse.body)).not.toMatch(/Minha aberta|Cotia|userId|localizacao|titulo/);

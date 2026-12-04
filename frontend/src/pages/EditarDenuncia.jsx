@@ -6,6 +6,7 @@ import { AuthContext } from "../context/authContext";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import { friendlyError } from '../utils/errorMessage';
+import ManagedImage from '../components/ManagedImage';
 
 const CATEGORIAS = ["Buraco e pavimentação","Iluminação pública","Limpeza urbana","Saneamento","Água e esgoto","Trânsito e sinalização","Árvore e área verde","Outros"];
 
@@ -101,11 +102,12 @@ export default function EditarDenuncia() {
               <div className="col-md-4"><label htmlFor={`${accessibilityId}-field-neighborhood`} className="form-label fw-semibold">Bairro</label><input id={`${accessibilityId}-field-neighborhood`} className="form-control" name="bairro" maxLength="120" value={form.bairro} onChange={change} required /></div>
             </div>
             <div className="mb-3 mt-3"><label htmlFor={`${accessibilityId}-field-4`} className="form-label fw-semibold">Descrição</label><textarea id={`${accessibilityId}-field-4`} className="form-control" rows="5" name="descricao" value={form.descricao} onChange={change} required /></div>
+            <p>Na consulta pública, o endereço é ocultado e a localização aparece aproximada. Você e a moderação autorizada mantêm acesso aos dados exatos.</p>
             <div className="row g-3 mb-4">
               <div className="col-6"><label htmlFor={`${accessibilityId}-field-5`} className="form-label small">Latitude</label><input id={`${accessibilityId}-field-5`} className="form-control" name="latitude" value={form.latitude} onChange={change} /></div>
               <div className="col-6"><label htmlFor={`${accessibilityId}-field-6`} className="form-label small">Longitude</label><input id={`${accessibilityId}-field-6`} className="form-control" name="longitude" value={form.longitude} onChange={change} /></div>
             </div>
-            <div className="mb-4"><label htmlFor={`${accessibilityId}-field-7`} className="form-label fw-semibold">Imagens da denúncia <span className="text-muted fw-normal">(até 4)</span></label><input id={`${accessibilityId}-field-7`} className="form-control" type="file" accept="image/*" multiple onChange={escolherImagem} /><small className="text-muted d-block mt-1">Ao selecionar novos arquivos, o conjunto anterior será substituído.</small>{!!previews.length && <div className="rc-upload-gallery mt-3">{previews.map((preview, index) => <div key={preview}><img src={preview} alt={`Imagem ${index + 1}`} /><button type="button" onClick={() => removerImagem(index)} aria-label={`Remover imagem ${index + 1}`}><i aria-hidden="true" className="bi bi-x-lg" /></button></div>)}</div>}{removeImages && !previews.length && <small className="text-muted d-block mt-2">As imagens atuais serão removidas ao salvar.</small>}</div>
+            <div className="mb-4"><label htmlFor={`${accessibilityId}-field-7`} className="form-label fw-semibold">Imagens da denúncia <span className="text-muted fw-normal">(até 4)</span></label><input id={`${accessibilityId}-field-7`} className="form-control" type="file" accept="image/*" multiple onChange={escolherImagem} /><small className="text-muted d-block mt-1">Ao selecionar novos arquivos, o conjunto anterior será substituído.</small>{!!previews.length && <div className="rc-upload-gallery mt-3">{previews.map((preview, index) => <div key={preview}><ManagedImage src={preview} alt={`Imagem ${index + 1}`} /><button type="button" onClick={() => removerImagem(index)} aria-label={`Remover imagem ${index + 1}`}><i aria-hidden="true" className="bi bi-x-lg" /></button></div>)}</div>}{removeImages && !previews.length && <small className="text-muted d-block mt-2">As imagens atuais serão removidas ao salvar.</small>}</div>
             <button className="btn btn-primary w-100">Reenviar para moderação</button>
           </form>}
         </div>

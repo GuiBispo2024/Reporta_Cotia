@@ -24,8 +24,8 @@ const options = {
 
         servers: [
             {
-                url: 'http://localhost:8081',
-                description: 'Servidor local'
+                url: '/',
+                description: 'Backend na mesma origem desta documentação'
             }
         ],
 

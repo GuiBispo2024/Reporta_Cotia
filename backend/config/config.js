@@ -1,4 +1,6 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const { databaseConfig } = require('./database');
-const config = mode => ({ ...databaseConfig({ ...process.env, NODE_ENV: mode }), ...(mode !== 'test' && process.env.DATABASE_URL ? { use_env_variable: 'DATABASE_URL' } : {}) });
-module.exports = { development: config('development'), test: config('test'), production: config('production') };
+// Resolve only the selected CLI environment, using the shared parser/TLS policy.
+for (const mode of ['development', 'test', 'production']) Object.defineProperty(module.exports, mode, {
+  enumerable: true, get: () => databaseConfig({ ...process.env, NODE_ENV: mode }, { purpose: 'migration' })
+});

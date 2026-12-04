@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ManagedImage from './ManagedImage';
 
 export default function UserAvatar({ user, className = '', alt, fallbackClassName = '' }) {
   const [failed, setFailed] = useState(false);
@@ -7,7 +8,7 @@ export default function UserAvatar({ user, className = '', alt, fallbackClassNam
   useEffect(() => setFailed(false), [src]);
 
   if (src && !failed) {
-    return <img className={`rc-avatar-image ${className}`} src={src} alt={alt || `Foto de ${user?.username || 'usuário'}`} onError={() => setFailed(true)} />;
+    return <ManagedImage className={`rc-avatar-image ${className}`} src={src} alt={alt || `Foto de ${user?.username || 'usuário'}`} onError={() => setFailed(true)} />;
   }
 
   return <span className={`${className} ${fallbackClassName}`} aria-label={alt || `Avatar de ${user?.username || 'usuário'}`}>

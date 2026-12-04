@@ -1,0 +1,74 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Linking } from 'react-native';
+import { CommunityScreen } from '../src/screens/CommunityScreen';
+import { useAuth } from '../src/context/AuthContext';
+import { getCommunity, type Community } from '../src/services/communityService';
+import { ApiError } from '../src/utils/ApiError';
+jest.mock('../src/context/AuthContext', () => ({ useAuth: jest.fn() }));
+jest.mock('../src/services/communityService', () => ({ getCommunity: jest.fn() }));
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useFocusEffect: (callback: () => (() => void)) => require('react').useEffect(callback, [callback]) }));
+const point = { id: 1, titulo: 'Buraco', categoria: 'Outros', status: 'aprovada' as const, resolucaoStatus: 'aberta', latitude: -23.61, longitude: -46.92 };
+const data: Community = { summary: { total: 3, em_andamento: 1, resolvida: 1 }, categories: [{ label: 'Outros', total: 3 }], points: [point], total: 1, limit: 500, truncated: false, invalidPoints: 0 };
+const navigation = { navigate: jest.fn() };
+beforeEach(() => {
+  jest.resetAllMocks();
+  jest.mocked(useAuth).mockReturnValue({ client: {} as any, user: null } as any);
+  jest.mocked(getCommunity).mockResolvedValue(data);
+});
+afterEach(() => jest.restoreAllMocks());
+test('preserva indicadores e detalhes, com card externo e aviso de privacidade', async () => {
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  render(<CommunityScreen navigation={navigation} />);
+  await screen.findByLabelText('Denúncias públicas: 3');
+  expect(screen.queryByLabelText('Mapa comunitário de Cotia')).toBeNull();
+  expect(screen.getByText(/As localizações públicas são aproximadas/)).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Ver localização no mapa' }));
+  expect(open).toHaveBeenCalledWith('https://www.google.com/maps/search/?api=1&query=-23.61%2C-46.92');
+  fireEvent.press(screen.getByRole('button', { name: 'Ver ocorrência #1' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('ReportDetail', { id: 1 });
+});
+test('filtros somente consultam ao aplicar e podem ser limpos', async () => {
+  render(<CommunityScreen navigation={navigation} />); await screen.findByLabelText('Denúncias públicas: 3');
+  fireEvent.press(screen.getByRole('button', { name: 'Filtrar ocorrências' }));
+  fireEvent.press(screen.getByRole('radio', { name: 'Situação: Resolvida' }));
+  expect(getCommunity).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByRole('button', { name: 'Aplicar filtros' }));
+  await screen.findByLabelText('Denúncias públicas: 3');
+  expect(getCommunity).toHaveBeenLastCalledWith(expect.anything(), { resolucaoStatus: 'resolvida' }, expect.anything());
+  fireEvent.press(screen.getByRole('button', { name: 'Filtrar ocorrências' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Limpar filtros' }));
+  await screen.findByLabelText('Denúncias públicas: 3');
+  expect(getCommunity).toHaveBeenLastCalledWith(expect.anything(), {}, expect.anything());
+});
+test('avisa truncamento e pagina a lista preservada', async () => {
+  jest.mocked(getCommunity).mockResolvedValue({ ...data, points: Array.from({ length: 500 }, (_, i) => ({ ...point, id: i + 1 })), total: 501, truncated: true });
+  render(<CommunityScreen navigation={navigation} />);
+  await screen.findByText(/Esta lista não contém todas as denúncias/);
+  expect(screen.getByText('Página 1 de 42')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Ver ocorrência #13' })).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'Próximas ocorrências' }));
+  expect(screen.getByRole('button', { name: 'Ver ocorrência #13' })).toBeTruthy();
+});
+test('sem GPS preserva indicadores e permite atualizar', async () => {
+  jest.mocked(getCommunity).mockResolvedValue({ ...data, points: [], total: 0 });
+  render(<CommunityScreen navigation={navigation} />);
+  await screen.findByText('Nenhuma ocorrência com coordenadas válidas neste recorte.');
+  expect(screen.getByLabelText('Denúncias públicas: 3')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Atualizar comunidade' }));
+  await screen.findByText('Nenhuma ocorrência com coordenadas válidas neste recorte.');
+  expect(getCommunity).toHaveBeenCalledTimes(2);
+});
+test('erro permite retry e resposta após desmontagem é ignorada', async () => {
+  jest.mocked(getCommunity).mockRejectedValueOnce(new ApiError('Sem rede', 'NETWORK_ERROR')).mockResolvedValue(data);
+  const view = render(<CommunityScreen navigation={navigation} />);
+  await screen.findByText('Sem rede');
+  fireEvent.press(screen.getByRole('button', { name: 'Tentar novamente a comunidade' }));
+  await screen.findByLabelText('Denúncias públicas: 3');
+  let complete!: (value: Community) => void;
+  jest.mocked(getCommunity).mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+  fireEvent.press(screen.getByRole('button', { name: 'Atualizar comunidade' }));
+  const signal = jest.mocked(getCommunity).mock.calls.at(-1)?.[2];
+  view.unmount(); expect(signal?.aborted).toBe(true);
+  await act(async () => complete(data));
+});

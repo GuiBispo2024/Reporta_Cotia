@@ -13,7 +13,9 @@ const STATUS = {
   rejeitada: 'Rejeitada',
   aberta: 'Aberta',
   em_andamento: 'Em andamento',
-  resolvida: 'Resolvida'
+  resolvida: 'Resolvida',
+  protected: 'Localização protegida',
+  public_verified: 'Local público verificado'
 };
 
 export default function HistoricoDenuncia() {
@@ -69,10 +71,10 @@ export default function HistoricoDenuncia() {
             : <div className="table-responsive"><table className="table align-middle mb-0">
               <thead><tr><th>Tipo</th><th>Status anterior</th><th>Status novo</th><th>Motivo</th><th>Setor responsável</th><th>Administrador</th><th>Data e hora</th></tr></thead>
               <tbody>{history.map(item => <tr key={item.id}>
-                <td><span className={`rc-history-type is-${item.tipo}`}>{item.tipo === 'moderacao' ? 'Moderação' : 'Andamento'}</span></td>
+                <td><span className={`rc-history-type is-${item.tipo}`}>{item.geography ? 'Localização pública' : item.tipo === 'moderacao' ? 'Moderação' : 'Andamento'}</span></td>
                 <td>{STATUS[item.statusAnterior] || item.statusAnterior || '—'}</td>
                 <td><strong>{STATUS[item.statusNovo] || item.statusNovo}</strong></td>
-                <td>{item.motivo || '—'}</td>
+                <td>{item.motivo || '—'}{item.geography && <div className="small text-muted">Evento: {item.geography.event}<br />Coordenadas verificadas: {item.geography.snapshot?.coordinates?.latitude ?? '—'}, {item.geography.snapshot?.coordinates?.longitude ?? '—'}</div>}</td>
                 <td>{item.responsavel || '—'}</td>
                 <td>{item.User?.username || 'Usuário removido'}</td>
                 <td><time>{new Date(item.createdAt).toLocaleString('pt-BR')}</time></td>

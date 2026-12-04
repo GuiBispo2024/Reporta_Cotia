@@ -32,7 +32,11 @@ jobs:
           node --version
           npm --version
           npm ls --omit=dev --prefix backend
+          find backend/App_Data -name run.sh -exec chmod 755 {} +
+          find backend/App_Data -name run.sh -exec bash -n {} \;
           node --test .github/scripts/backend-deploy.test.cjs
+          node --test .github/scripts/backend-webjobs.test.cjs
+          node --test .github/scripts/backend-artifact.test.cjs
           node .github/scripts/backend-runtime.cjs backend
       - name: Stage and validate backend only
         run: node .github/scripts/backend-package.cjs stage backend "$RUNNER_TEMP/backend-ready"
@@ -43,6 +47,7 @@ jobs:
           zip -q -r -y "$RUNNER_TEMP/backend-artifact/backend-linux.zip" .
           cd "$GITHUB_WORKSPACE"
           node .github/scripts/backend-package.cjs zip "$RUNNER_TEMP/backend-artifact/backend-linux.zip"
+          BACKEND_TEST_ZIP="$RUNNER_TEMP/backend-artifact/backend-linux.zip" node --test .github/scripts/backend-artifact.test.cjs
           cd "$RUNNER_TEMP/backend-artifact"
           sha256sum backend-linux.zip > backend-linux.zip.sha256
       - uses: actions/upload-artifact@v7.0.2

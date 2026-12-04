@@ -1,0 +1,5 @@
+{
+  "is_singleton": true,
+  "stopping_wait_time": 240,
+  "shutdownGraceTimeLimit": 300
+}

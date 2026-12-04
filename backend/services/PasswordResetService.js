@@ -4,6 +4,7 @@ const { Op, literal } = require('sequelize');
 const { sequelize, User, PasswordResetToken, PasswordResetHistorico } = require('../models/rel');
 const AppError = require('../utils/AppError');
 const { sendPasswordResetEmail } = require('../utils/passwordResetEmail');
+const pushLifecycle = require('../notifications/deviceLifecycle');
 
 const hashToken = token => crypto.createHash('sha256').update(token).digest('hex');
 const meta = request => ({
@@ -66,6 +67,7 @@ class PasswordResetService {
       if (!claimed) return null;
       const user = resetToken.User;
       await user.update({ password: await bcrypt.hash(password, 10), tokenVersion: literal('"tokenVersion" + 1') }, { transaction });
+      await pushLifecycle.disable({ userId: user.id }, transaction);
       await resetToken.update({ usedAt: new Date() }, { transaction });
       await PasswordResetToken.update({ usedAt: new Date() }, { where: { userId: user.id, usedAt: null }, transaction });
       await PasswordResetHistorico.create({ userId: user.id, email: user.email, evento: 'redefinicao', sucesso: true, detalhes: 'Senha redefinida; sessões revogadas', ...requestMeta }, { transaction });

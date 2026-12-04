@@ -1,8 +1,10 @@
-# Catálogo de indicadores — versão 1
+# Catálogo de indicadores
 
-Estado: implementação disponível; **validação dos responsáveis pendente**. Este documento não registra aprovação em nome da equipe.
+Fórmulas e critérios implementados. Aceite acadêmico deve ser registrado pelos responsáveis; testes automatizados não equivalem a aprovação dessas definições.
 
-## Regras comuns
+Resumo e categorias das respostas `/boards/public` e `/boards/public/indicators` consultam aprovadas atuais, com `summarySource=live` e `summaryGeneratedAt`. A comunidade mobile usa essa mesma agregação em `GET /community`, sem autenticação e sem outros dados analíticos. As regras de elegibilidade, datas e atualização abaixo aplicam-se às séries/distribuições da carga e à visão analítica completa. Registros aprovados com data futura legada podem entrar no resumo operacional e continuar excluídos da série analítica. Consulte a [arquitetura](../ARQUITETURA.md) e a [política geográfica](../geography/README.md).
+
+## Regras da carga analítica
 
 - Unidade: uma denúncia, identificada por `Denuncia.id`; históricos não multiplicam a contagem.
 - Fonte operacional: `Denuncia` e `DenunciaHistorico`. Fonte de consulta: `AnalyticsAggregates`, reconstruída pelo comando `npm run analytics:refresh`.

@@ -6,5 +6,6 @@ module.exports = sequelize.define('DenunciaHistorico', {
   statusAnterior: { type: DataTypes.STRING(40), allowNull: true },
   statusNovo: { type: DataTypes.STRING(40), allowNull: false },
   motivo: { type: DataTypes.STRING(1000), allowNull: true },
-  responsavel: { type: DataTypes.STRING(120), allowNull: true }
+  responsavel: { type: DataTypes.STRING(120), allowNull: true },
+  geography: { type: DataTypes.JSON, allowNull: true }
 })

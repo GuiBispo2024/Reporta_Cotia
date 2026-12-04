@@ -5,10 +5,12 @@ const requirePermission = require('../middlewares/requirePermission');
 const optionalAuth = require('../middlewares/optionalAuth');
 const AppError = require('../utils/AppError');
 const DenunciaService = require('../services/DenunciaService');
+const ReportSubmissionService = require('../services/ReportSubmissionService');
 const { upload, storeImages, deleteImage } = require('../utils/upload');
 const { PERMISSIONS } = require('../constants/accessControl');
 const { validateDenuncia } = require('../utils/validateDenuncia');
 const { hasPermission } = require('../utils/authorization');
+router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
 function pagination(req) {
   const hasPagination = req.query.page !== undefined || req.query.limit !== undefined;
@@ -59,20 +61,22 @@ function pagination(req) {
  *       403: { description: Usuário sem `denuncia.create` }
  */
 router.post('/', auth, requirePermission(PERMISSIONS.DENUNCIA_CREATE), upload.array('imagens', 4), async (req, res, next) => {
-  let imageUrls = [];
   try {
-    validateDenuncia(req.body);
-    imageUrls = await storeImages(req.files || []);
-    res.status(201).json(await DenunciaService.create({ ...req.body, imageUrls, imageUrl: imageUrls[0] || null }, req.user, { uploadedImages: true }));
-  } catch (error) { await Promise.all(imageUrls.map(url => deleteImage(url).catch(() => {}))); next(error); }
+    res.status(201).json(await ReportSubmissionService.create(req.body, req.files || [], req.user, req.get('Idempotency-Key')));
+  } catch (error) { next(error); }
+});
+
+router.get('/submissions/:key', auth, async (req, res, next) => {
+  try { res.json(await ReportSubmissionService.get(req.user.id, req.params.key)); }
+  catch (error) { next(error); }
 });
 
 /**
  * @swagger
  * /denuncia/{id}/moderar:
  *   patch:
- *     summary: Aprova ou rejeita uma denúncia
- *     description: Exige a permissão `moderation.review`. Ao rejeitar, o motivo é obrigatório e fica disponível ao autor.
+ *     summary: Modera uma denúncia e sua divulgação geográfica
+ *     description: Exige `moderation.review`. A decisão geográfica pode ser isolada ou combinada com a aprovação na mesma transação. Verificar exige confirmação, justificativa e token da versão atual; proteger revoga a maior precisão. Ao rejeitar a denúncia, o motivo é obrigatório e fica disponível ao autor.
  *     tags: [Denúncias]
  *     security:
  *       - bearerAuth: []
@@ -84,20 +88,35 @@ router.post('/', auth, requirePermission(PERMISSIONS.DENUNCIA_CREATE), upload.ar
  *         application/json:
  *           schema:
  *             type: object
- *             required: [status]
+ *             anyOf:
+ *               - required: [status]
+ *               - required: [locationDisclosure]
  *             properties:
  *               status: { type: string, enum: [pendente, aprovada, rejeitada] }
  *               motivoRejeicao: { type: string, maxLength: 1000, description: Obrigatório quando o status for rejeitada. }
+ *               locationDisclosure:
+ *                 type: object
+ *                 additionalProperties: false
+ *                 required: [status]
+ *                 properties:
+ *                   status: { type: string, enum: [protected, public_verified] }
+ *                   confirmed: { type: boolean, description: Deve ser true ao verificar um local público. }
+ *                   justification: { type: string, maxLength: 1000, description: Pelo menos 10 caracteres ao verificar. }
+ *                   reviewToken: { type: string, description: Token atual dos detalhes administrativos; obrigatório ao verificar. }
  *     responses:
  *       200: { description: Moderação registrada }
  *       400: { description: Status ou motivo inválido }
  *       401: { description: Sessão ausente, expirada ou revogada }
  *       403: { description: Usuário sem `moderation.review` }
  *       404: { description: Denúncia não encontrada }
+ *       409: { description: Localização ou contexto alterado desde a conferência; atualizar detalhes e confirmar novamente. }
  */
 router.patch('/:id/moderar', auth, requirePermission(PERMISSIONS.MODERATION_REVIEW), async (req, res, next) => {
   try {
-    res.status(200).json(await DenunciaService.moderar(req.params.id, req.body.status, req.body.motivoRejeicao, req.user.id));
+    const result = req.body.status === undefined && req.body.locationDisclosure !== undefined
+      ? await DenunciaService.classificarLocalizacao(req.params.id, req.body.locationDisclosure, req.user)
+      : await DenunciaService.moderar(req.params.id, req.body.status, req.body.motivoRejeicao, req.user.id, null, req.body.locationDisclosure, req.user);
+    res.status(200).json(result);
   } catch (error) { next(error); }
 });
 
@@ -133,7 +152,7 @@ router.patch('/:id/moderar', auth, requirePermission(PERMISSIONS.MODERATION_REVI
 router.patch('/:id/censura', auth, requirePermission(PERMISSIONS.CENSORSHIP_REVIEW), async (req, res, next) => {
   try {
     res.status(200).json(await DenunciaService.revisarCensura(
-      req.params.id, req.body.field, req.body.manterCensura
+      req.params.id, req.body.field, req.body.manterCensura, req.user.id
     ));
   } catch (error) { next(error); }
 });
@@ -300,7 +319,7 @@ router.get('/user/:userId', auth, async (req, res, next) => {
     if (!hasPermission(req.user, PERMISSIONS.MODERATION_VIEW) && Number(req.user.id) !== Number(req.params.userId)) {
       throw new AppError('Acesso negado.', 403, 'FORBIDDEN');
     }
-    res.status(200).json(await DenunciaService.buscarPorUsuario(req.params.userId));
+    res.status(200).json(await DenunciaService.buscarPorUsuario(req.params.userId, req.user));
   } catch (error) { next(error); }
 });
 

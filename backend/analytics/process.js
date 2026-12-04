@@ -29,7 +29,7 @@ async function refreshAnalytics() {
         const reports = await Denuncia.findAll({
           where: { id: { [Op.gt]: lastId } }, order: [['id', 'ASC']], limit: 500,
           attributes: ['id', 'createdAt', 'categoria', 'bairro', 'localizacao', 'setorResponsavel', 'status', 'resolucaoStatus'],
-          include: [{ model: DenunciaHistorico, attributes: ['id', 'tipo', 'statusNovo', 'createdAt'], separate: true }],
+          include: [{ model: DenunciaHistorico, attributes: ['id', 'tipo', 'statusNovo', 'createdAt'], where: { geography: { [Op.is]: null } }, separate: true }],
           transaction
         });
         if (!reports.length) break;

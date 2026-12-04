@@ -42,11 +42,12 @@ app.use(bodyParser.json({ limit: '1mb' }));
 app.use(securityHeaders);
 app.use(rateLimit);
 app.use(cors({
+  credentials: true,
   exposedHeaders: ['Content-Disposition', 'X-Total-Count'],
   origin: (origin, callback) => {
     if (
       !origin
-      || allowedOrigins.includes('*')
+      || (process.env.NODE_ENV !== 'production' && allowedOrigins.includes('*'))
       || allowedOrigins.includes(origin)
       || isLocalDevelopmentOrigin(origin)
     ) {
@@ -60,7 +61,7 @@ app.use(cors({
   }
 }));
 
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { maxAge: '7d', immutable: true }));
+app.use(require('./controllers/ImageController'));
 app.use('/imagens_padrao', express.static(path.join(__dirname, 'imagens_padrao'), { maxAge: '1d' }));
 
 app.get('/', async (req, res) => {
@@ -75,6 +76,8 @@ app.get('/', async (req, res) => {
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.use('/users', userController);
 app.use('/boards', boardController);
+app.use('/community', require('./controllers/CommunityController'));
+app.use('/notifications', require('./controllers/NotificationController'));
 app.use('/denuncia', denunciaController);
 app.use('/denuncia', commentController);
 app.use('/denuncia', likeController);
